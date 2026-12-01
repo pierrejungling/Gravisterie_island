@@ -446,13 +446,17 @@ struct MirrorStage<Picture: View>: View {
                 guideRows(height: regular ? 24 : 20, keys: false)
             }
             Spacer(minLength: 4)
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                OBSBOTButton()
+            // A short notch has no room for a row of its own: the button joins the others, icon only.
+            if regular {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    OBSBOTButton()
+                }
+                .padding(.bottom, 4)
             }
-            .padding(.bottom, 4)
             HStack(spacing: 6) {
                 Spacer(minLength: 0)
+                if !regular { OBSBOTButton(iconOnly: true) }
                 showFullButton
                 flipChip
             }
@@ -891,6 +895,8 @@ private struct CameraPreview: NSViewRepresentable {
 
 /// Opens OBSBOT Center, the webcam's own app; absent on a Mac without it.
 private struct OBSBOTButton: View {
+    var iconOnly = false
+
     private static let bundleID = "com.obsbot.OBSBOT_Center"
 
     var body: some View {
@@ -900,7 +906,7 @@ private struct OBSBOTButton: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "arrow.up.forward.app")
-                    Text("OBSBOT")
+                    if !iconOnly { Text("OBSBOT") }
                 }
                 .fixedSize()
                 .themeFont(.body, size: 11.5, weight: .semibold)
