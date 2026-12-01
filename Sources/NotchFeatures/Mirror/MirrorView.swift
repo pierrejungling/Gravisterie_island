@@ -446,6 +446,11 @@ struct MirrorStage<Picture: View>: View {
                 guideRows(height: regular ? 24 : 20, keys: false)
             }
             Spacer(minLength: 4)
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                OBSBOTButton()
+            }
+            .padding(.bottom, 4)
             HStack(spacing: 6) {
                 Spacer(minLength: 0)
                 showFullButton
@@ -588,6 +593,7 @@ struct MirrorStage<Picture: View>: View {
             .clipShape(RoundedRectangle(cornerRadius: max(0, radius - inset), style: .continuous))
             .overlay { spinner }
             .overlay(alignment: .topLeading) { livePill.padding(8) }
+            .overlay(alignment: .topTrailing) { OBSBOTButton().padding(8) }
             .overlay {
                 HidingBar {
                     ViewThatFits(in: .horizontal) {
@@ -881,4 +887,31 @@ private struct CameraPreview: NSViewRepresentable {
     }
 
     func updateNSView(_ view: NSView, context: Context) {}
+}
+
+/// Opens OBSBOT Center, the webcam's own app; absent on a Mac without it.
+private struct OBSBOTButton: View {
+    private static let bundleID = "com.obsbot.OBSBOT_Center"
+
+    var body: some View {
+        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.bundleID) {
+            Button {
+                NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.up.forward.app")
+                    Text("OBSBOT")
+                }
+                .fixedSize()
+                .themeFont(.body, size: 11.5, weight: .semibold)
+                .padding(.horizontal, 9)
+                .frame(height: 24)
+                .themePlatter(0.12, in: Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .help("Ouvrir OBSBOT Center")
+            .accessibilityLabel("Ouvrir OBSBOT Center")
+        }
+    }
 }
