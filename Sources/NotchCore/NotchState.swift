@@ -83,10 +83,12 @@ public struct Activity: Hashable, Sendable {
     public var artwork: Data?
     /// A second, quieter text at the pill's other end, such as a print's time left.
     public var detail: String?
+    /// A word for how things stand, such as a print's "Téléchargement".
+    public var caption: String?
 
     public init(
         feature: FeatureID?, symbol: String, title: String, level: Double? = nil, duration: Duration,
-        countdown: Date? = nil, artwork: Data? = nil, detail: String? = nil
+        countdown: Date? = nil, artwork: Data? = nil, detail: String? = nil, caption: String? = nil
     ) {
         self.feature = feature
         self.symbol = symbol
@@ -96,6 +98,7 @@ public struct Activity: Hashable, Sendable {
         self.countdown = countdown
         self.artwork = artwork
         self.detail = detail
+        self.caption = caption
     }
 }
 

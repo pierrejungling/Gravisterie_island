@@ -1,17 +1,32 @@
 // SPDX-License-Identifier: MIT
+import AppKit
 import NotchCore
 import NotchTheme
 import SwiftUI
 
-/// A print in the closed pill, as the iPhone's Dynamic Island shows it: the maker's mark and the
-/// time left at one end, the progress in Bambu's green and its ring at the other. The activity's
-/// symbol says how the job stands.
+/// A print in the closed pill, as the iPhone's Dynamic Island shows it: the maker's mark and how
+/// the job stands at one end; the time left, the progress and its ring at the other, in Bambu's
+/// green. The activity's symbol sets the color.
 struct PrinterPill: View {
     let activity: Activity
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let green = Color(red: 0.19, green: 0.76, blue: 0.33)
+
+    /// As wide as its words need.
+    static func width(of activity: Activity) -> CGFloat {
+        func measure(_ text: String?, _ size: CGFloat, _ weight: NSFont.Weight) -> CGFloat {
+            guard let text else { return 0 }
+            let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
+            return ((text as NSString).size(withAttributes: [.font: font]).width * 1.04).rounded(.up)
+        }
+        let words =
+            measure(activity.caption, 11.5, .semibold) + measure(activity.detail, 11.5, .medium)
+            + measure(activity.title, 12.5, .semibold)
+        // The padding, the mark, the ring, the gaps, and some air between the two ends.
+        return min(max(words + 84, 170), 340)
+    }
 
     private var tint: Color {
         switch activity.symbol {
@@ -25,13 +40,19 @@ struct PrinterPill: View {
         let level = min(max(activity.level ?? 0, 0), 1)
         HStack(spacing: 7) {
             BambuMark().fill(.white).frame(width: 11, height: 14)
+            if let caption = activity.caption {
+                Text(caption)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .contentTransition(.opacity)
+            }
+            Spacer(minLength: 4)
             if let detail = activity.detail {
                 Text(detail)
                     .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.65))
+                    .foregroundStyle(.white.opacity(0.6))
                     .contentTransition(.numericText(countsDown: true))
             }
-            Spacer(minLength: 4)
             Text(activity.title)
                 .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                 .foregroundStyle(tint)
@@ -53,6 +74,6 @@ struct PrinterPill: View {
         .padding(.trailing, 6)
         .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0), value: activity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(["Imprimante", activity.title, activity.detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(["Imprimante", activity.caption, activity.title, activity.detail].compactMap { $0 }.joined(separator: ", "))
     }
 }

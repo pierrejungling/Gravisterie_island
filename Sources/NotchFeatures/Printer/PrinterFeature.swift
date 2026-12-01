@@ -57,6 +57,10 @@ public final class PrinterFeature: NotchFeature {
     @ObservationIgnored private var fetchingCover: Task<Void, Never>?
     @ObservationIgnored private var coverFile: String?
     @ObservationIgnored private var shown: Activity?
+    /// When a job was seen to end: its result stays in the closed notch for a while, as on the iPhone.
+    @ObservationIgnored private var endedAt: Date?
+    @ObservationIgnored private var lingering: Task<Void, Never>?
+    static let linger: TimeInterval = 600
     @ObservationIgnored private var loggedStage: PrinterStatus.Stage?
     @ObservationIgnored private var loaded = false
     @ObservationIgnored private var failures = 0
@@ -242,6 +246,19 @@ public final class PrinterFeature: NotchFeature {
         let old = status
         status = next
         if let news = next.announcement(since: old.stage) { onActivity?(news) }
+        if next.stage != old.stage {
+            let ended = old.stage.isBusy && (next.stage == .finished || next.stage == .failed)
+            endedAt = ended ? .now : nil
+            lingering?.cancel()
+            if ended {
+                lingering = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(Self.linger))
+                    guard !Task.isCancelled else { return }
+                    self?.endedAt = nil
+                    self?.updateOngoing()
+                }
+            }
+        }
         if next.camera != old.camera { updateCamera() }
         // A new job has a new picture; the cloud may take a moment to have it.
         if !next.file.isEmpty, next.file != coverFile { fetchCover(for: next.file) }
@@ -263,7 +280,8 @@ public final class PrinterFeature: NotchFeature {
     }
 
     private func updateOngoing() {
-        let activity = line == .live ? status.ongoing : nil
+        let lingers = endedAt.map { Date.now.timeIntervalSince($0) < Self.linger } ?? false
+        let activity = line == .live ? status.ongoing ?? (lingers ? status.pill : nil) : nil
         if (activity == nil) != (shown == nil) || status.stage != loggedStage {
             loggedStage = status.stage
             Log.features.notice(

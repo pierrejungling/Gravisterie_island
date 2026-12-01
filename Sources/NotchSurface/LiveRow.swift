@@ -3,9 +3,9 @@ import NotchCore
 import NotchTheme
 import SwiftUI
 
-/// Several live activities at once in a floating pill, each in its own bubble, as the iPhone's
-/// Dynamic Island splits for two, only with the room a desktop screen has. The pill grows and
-/// shrinks with their number. Pointing at a bubble opens its tab; clicking does too.
+/// Several live activities side by side in the same black pill as one, a hairline between them, at
+/// the same height, so it stays inside the menu bar. The pill grows and shrinks with their number.
+/// Pointing at one opens its tab; clicking does too.
 struct LiveRow<Label: View>: View {
     let activities: [Activity]
     /// How many didn't fit.
@@ -20,6 +20,7 @@ struct LiveRow<Label: View>: View {
     var body: some View {
         HStack(spacing: LiveRowLayout.spacing) {
             ForEach(activities, id: \.feature) { activity in
+                if activity.feature != activities.first?.feature { separator }
                 bubble(activity)
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
             }
@@ -34,6 +35,10 @@ struct LiveRow<Label: View>: View {
         .animation(reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.18), value: activities.map(\.feature))
     }
 
+    private var separator: some View {
+        Rectangle().fill(.white.opacity(0.18)).frame(width: 1, height: 12).accessibilityHidden(true)
+    }
+
     private func bubble(_ activity: Activity) -> some View {
         Group {
             if NotchMetrics.isPrint(activity) {
@@ -45,8 +50,7 @@ struct LiveRow<Label: View>: View {
             }
         }
         .frame(width: LiveRowLayout.width(of: activity), height: LiveRowLayout.bubbleHeight)
-        .background(.white.opacity(0.1), in: Capsule())
-        .contentShape(Capsule())
+        .contentShape(Rectangle())
         .onHover { point($0 ? activity.feature : nil) }
         .onTapGesture { if let feature = activity.feature { choose(feature) } }
         .accessibilityElement(children: .combine)
@@ -56,17 +60,16 @@ struct LiveRow<Label: View>: View {
 
 /// The row's measures, which both the pill's size and its drawing follow.
 enum LiveRowLayout {
-    /// The pill's height while it shows several activities.
-    static let height: CGFloat = 32
-    static let bubbleHeight: CGFloat = 26
-    static let spacing: CGFloat = 4
-    static let inset: CGFloat = 3
+    static let bubbleHeight: CGFloat = 24
+    static let spacing: CGFloat = 1
+    static let separatorWidth: CGFloat = 1
+    static let inset: CGFloat = 2
     static let moreWidth: CGFloat = 26
     /// The row never takes more than this, nor more than most of a narrow screen.
     static let widest: CGFloat = 1100
 
     static func width(of activity: Activity) -> CGFloat {
-        if NotchMetrics.isPrint(activity) { return 188 }
+        if NotchMetrics.isPrint(activity) { return PrinterPill.width(of: activity) }
         if NotchMetrics.isMusic(activity) { return 104 }
         return min(max(NotchMetrics.labelWidth(for: activity) + 22, 76), 240)
     }
@@ -86,7 +89,7 @@ enum LiveRowLayout {
         var shown: [Activity] = []
         var used = inset * 2
         for activity in activities {
-            let next = used + width(of: activity) + (shown.isEmpty ? 0 : spacing)
+            let next = used + width(of: activity) + (shown.isEmpty ? 0 : spacing * 2 + separatorWidth)
             let reserve = shown.count + 1 < activities.count ? moreWidth + spacing : 0
             guard shown.isEmpty || next + reserve <= limit else { break }
             shown.append(activity)

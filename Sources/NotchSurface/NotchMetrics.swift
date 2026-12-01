@@ -23,8 +23,6 @@ struct NotchMetrics: Equatable {
     static func isMusic(_ activity: Activity) -> Bool {
         activity.feature == .media && ["music.note", "pause.fill"].contains(activity.symbol)
     }
-    static let pillPrinterWidth: CGFloat = 200  // mark and time left, percent and ring
-
     /// A print, which a floating pill shows as the iPhone's Dynamic Island does.
     static func isPrint(_ activity: Activity) -> Bool { activity.feature == .printer && activity.level != nil }
     static let pillMaxWidth: CGFloat = 400  // the most the pill grows around a live activity
@@ -105,7 +103,7 @@ struct NotchMetrics: Equatable {
         case .hoverArmed:
             CGSize(width: housing.width + Self.hoverGrowth.width, height: housing.height + Self.hoverGrowth.height)
         case .transient(let activity) where notch == nil && Self.isPrint(activity):
-            CGSize(width: Self.pillPrinterWidth, height: housing.height)
+            CGSize(width: PrinterPill.width(of: activity), height: housing.height)
         case .transient(let activity) where activity.level != nil:
             // A level (volume, battery) keeps to the notch's width: one row under the camera housing,
             // or inside the pill.
@@ -135,17 +133,17 @@ struct NotchMetrics: Equatable {
     func size(for state: NotchState, expanded: CGSize = NotchPreferences.defaultExpandedSize) -> CGSize {
         guard let resting = state.restingActivity else { return size(for: state.presentation, expanded: expanded) }
         let growth = state.presentation == .hoverArmed ? Self.hoverGrowth : .zero
-        // A floating pill shows several ongoing activities side by side, and grows taller for them.
+        // A floating pill shows several ongoing activities side by side.
         if notch == nil {
             let row = row(for: state)
             if row.shown.count > 1 {
-                return CGSize(width: row.width + growth.width, height: LiveRowLayout.height + growth.height)
+                return CGSize(width: row.width + growth.width, height: housing.height + growth.height)
             }
         }
         let width =
             notch == nil
             ? Self.isPrint(resting)
-                ? Self.pillPrinterWidth
+                ? PrinterPill.width(of: resting)
                 : Self.isMusic(resting)
                 ? Self.pillMusicWidth : min(max(housing.width, Self.rowWidth(for: resting)), Self.pillMaxWidth)
             : housing.width + Self.tab(for: resting)
@@ -214,10 +212,10 @@ struct NotchMetrics: Equatable {
         let largest = [
             size(for: .hoverArmed),
             CGSize(width: housing.width + Self.activityWing * 2, height: housing.height + Self.meterDepth),
-            CGSize(width: Self.pillMaxWidth, height: max(housing.height, LiveRowLayout.height)),
+            CGSize(width: Self.pillMaxWidth, height: housing.height),
             CGSize(
                 width: notch == nil ? rowLimit + Self.hoverGrowth.width : 0,
-                height: max(housing.height, LiveRowLayout.height)),
+                height: housing.height),
             // An ongoing tab reaches out on one side, so it needs that much room on both.
             CGSize(width: housing.width + Self.ongoingTab * 2, height: housing.height),
             size(for: .expanded(tab: .media), expanded: NotchPreferences.maximumExpandedSize),

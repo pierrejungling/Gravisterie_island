@@ -59,6 +59,64 @@ struct PrinterStatus: Equatable {
     var cameraAddress: String?
     /// The printer's address on its network, as it reports it.
     var localIP: String?
+    /// What the printer says it's doing within the job, by Bambu's numbers.
+    var step: Int?
+    /// How much of the file has arrived while the job is being prepared.
+    var download: Int?
+    var slicing = false
+
+    /// The job is waiting for its file.
+    var isDownloading: Bool { stage == .preparing && !slicing && download.map { $0 > 0 && $0 < 100 } == true }
+
+    /// The status as Bambu's apps word it: the stage, or what the printer is busy with inside it.
+    var word: String {
+        switch stage {
+        case .preparing:
+            if slicing { return "Tranchage" }
+            if isDownloading { return "Téléchargement" }
+            return step.flatMap(Self.task) ?? "Préparation"
+        case .printing: return step.flatMap(Self.task) ?? "Impression"
+        case .paused: return step.flatMap(Self.pauseReason) ?? "En pause"
+        case .finished: return "Terminée"
+        case .failed: return "Échec"
+        case .idle: return "Au repos"
+        case .unknown: return "En attente"
+        }
+    }
+
+    // The numbers follow ha-bambulab's list of Bambu's print stages.
+    static func task(_ step: Int) -> String? {
+        switch step {
+        case 1, 40, 47, 48: "Nivelage"
+        case 2, 54: "Chauffe plateau"
+        case 7, 64: "Chauffe buse"
+        case 49, 58, 63: "Chauffe enceinte"
+        case 4: "Changement filament"
+        case 22: "Retrait filament"
+        case 24: "Chargement filament"
+        case 13, 70: "Prise d'origine"
+        case 14: "Nettoyage buse"
+        case 3, 8, 12, 18, 19, 25, 36...39, 43, 46, 51, 53, 56, 60, 61, 65: "Calibrage"
+        case 9, 10, 11, 15, 41, 42, 44, 45, 52, 55, 57, 72, 73: "Vérification"
+        case 29, 50, 69: "Refroidissement"
+        default: nil
+        }
+    }
+
+    static func pauseReason(_ step: Int) -> String? {
+        switch step {
+        case 6: "Filament épuisé"
+        case 17: "Capot ouvert"
+        case 20, 21, 28: "Souci de température"
+        case 26: "AMS déconnecté"
+        case 32, 35: "Buse encrassée"
+        case 33: "Souci de coupe"
+        case 34: "Première couche"
+        case 23: "Pas moteur sauté"
+        case 27: "Ventilateur lent"
+        default: nil
+        }
+    }
 
     /// Where to ask for the camera: the address the printer gives, else the usual one at its own
     /// IP, since some firmware names none, or still says "disable" after the live view is turned on.
@@ -89,7 +147,10 @@ struct PrinterStatus: Equatable {
             return Heat(now: int(print[reading]) ?? heat?.now ?? 0, target: int(print[target]) ?? heat?.target ?? 0)
         }
 
+        if let value = int(print["stg_cur"]) { step = value }
+        if let value = int(print["gcode_file_prepare_percent"]) { download = value }
         if let state = print["gcode_state"] as? String {
+            slicing = state.uppercased() == "SLICING"
             stage =
                 switch state.uppercased() {
                 case "IDLE": .idle
@@ -184,33 +245,27 @@ struct PrinterStatus: Equatable {
     }
 
     /// What the closed notch keeps showing while a job runs; nil otherwise.
-    var ongoing: Activity? {
-        let level = Double(percent) / 100
-        let left = minutesLeft.map(Self.duration)
-        func activity(_ symbol: String, _ title: String, _ detail: String?) -> Activity {
-            Activity(
-                feature: .printer, symbol: symbol, title: title, level: level, duration: .seconds(3), detail: detail)
-        }
-        return switch stage {
-        case .preparing: activity("printer.fill", "Préparation", left)
-        case .printing: activity("printer.fill", "\(percent) %", left)
-        case .paused: activity("pause.fill", "\(percent) %", "En pause")
-        default: nil
-        }
+    var ongoing: Activity? { stage.isBusy ? pill : nil }
+
+    /// The job as the closed notch draws it: its status, the time left, the progress.
+    var pill: Activity {
+        let done = isDownloading ? download ?? 0 : stage == .finished ? 100 : percent
+        let symbol =
+            switch stage {
+            case .finished: "checkmark"
+            case .failed: "exclamationmark"
+            case .paused: "pause.fill"
+            default: "printer.fill"
+            }
+        return Activity(
+            feature: .printer, symbol: symbol, title: "\(done) %", level: Double(done) / 100, duration: .seconds(6),
+            detail: stage.isBusy && !isDownloading ? minutesLeft.flatMap { $0 > 0 ? Self.duration($0) : nil } : nil,
+            caption: word)
     }
 
     /// The live activity a change is worth, when there's one.
     func announcement(since old: Stage) -> Activity? {
-        guard let word = Self.news(from: old, to: stage) else { return nil }
-        let symbol = switch stage {
-        case .finished: "checkmark"
-        case .failed: "exclamationmark"
-        case .paused: "pause.fill"
-        default: "printer.fill"
-        }
-        return Activity(
-            feature: .printer, symbol: symbol, title: stage == .finished ? "100 %" : "\(percent) %",
-            level: stage == .finished ? 1 : Double(percent) / 100, duration: .seconds(6), detail: word)
+        Self.news(from: old, to: stage) == nil ? nil : pill
     }
 
     /// The word for a change worth a live activity, between two things the printer said.

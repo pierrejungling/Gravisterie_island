@@ -125,7 +125,7 @@ struct PrinterView: View {
         let offline = printer.device?.online == false && printer.status.stage == .unknown
         let text =
             printer.line == .retrying
-            ? "Reconnexion…" : printer.line == .connecting ? "Connexion…" : offline ? "Hors ligne" : printer.status.stage.title
+            ? "Reconnexion…" : printer.line == .connecting ? "Connexion…" : offline ? "Hors ligne" : printer.status.stage == .unknown ? printer.status.stage.title : printer.status.word
         let color: Color =
             switch printer.status.stage {
             case .printing, .preparing: Self.green

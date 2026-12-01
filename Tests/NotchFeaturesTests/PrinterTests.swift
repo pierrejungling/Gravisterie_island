@@ -48,7 +48,7 @@ struct PrinterStatusTests {
         var status = PrinterStatus()
         #expect(status.ongoing == nil)
         status.apply(report(#"{"gcode_state":"PAUSE","mc_percent":12}"#))
-        #expect(status.ongoing?.title == "12 %" && status.ongoing?.detail == "En pause" && status.ongoing?.level == 0.12)
+        #expect(status.ongoing?.title == "12 %" && status.ongoing?.caption == "En pause" && status.ongoing?.level == 0.12)
         #expect(status.announcement(since: .printing)?.symbol == "pause.fill")
         #expect(PrinterStatus.duration(65) == "1 h 05" && PrinterStatus.duration(9) == "9 min")
     }
@@ -149,10 +149,30 @@ struct PrinterPillTests {
             account: .init(email: "a@example.org", token: "t", username: "u_1"),
             device: .init(id: "X", name: "Test", model: "X2D", online: true), cover: nil)
         printer.receive(Data(#"{"print":{"gcode_state":"PREPARE","mc_percent":0}}"#.utf8))
-        #expect(pill?.title == "Préparation")
+        #expect(pill?.caption == "Préparation")
         printer.receive(Data(#"{"print":{"gcode_state":"RUNNING","mc_percent":3,"mc_remaining_time":300}}"#.utf8))
-        #expect(pill?.title == "3 %" && pill?.detail == "5 h 00")
+        #expect(pill?.title == "3 %" && pill?.detail == "5 h 00" && pill?.caption == "Impression")
         printer.receive(Data(#"{"print":{"gcode_state":"FINISH","mc_percent":100}}"#.utf8))
+        #expect(pill?.caption == "Terminée" && pill?.symbol == "checkmark", "the result stays for a while")
+        printer.receive(Data(#"{"print":{"gcode_state":"IDLE"}}"#.utf8))
         #expect(pill == nil)
+    }
+}
+
+struct PrinterWordTests {
+    @Test func theStatusFollowsWhatThePrinterIsDoing() {
+        var status = PrinterStatus()
+        func say(_ print: String) -> String {
+            status.apply(Data(#"{"print":\#(print)}"#.utf8))
+            return status.word
+        }
+        #expect(say(#"{"gcode_state":"PREPARE","gcode_file_prepare_percent":"40","stg_cur":-1}"#) == "Téléchargement")
+        #expect(status.pill.title == "40 %" && status.pill.detail == nil)
+        #expect(say(#"{"gcode_file_prepare_percent":"100","stg_cur":2}"#) == "Chauffe plateau")
+        #expect(say(#"{"gcode_state":"RUNNING","stg_cur":0}"#) == "Impression")
+        #expect(say(#"{"stg_cur":4}"#) == "Changement filament")
+        #expect(say(#"{"gcode_state":"PAUSE","stg_cur":6}"#) == "Filament épuisé")
+        #expect(say(#"{"gcode_state":"FAILED"}"#) == "Échec")
+        #expect(status.pill.symbol == "exclamationmark" && status.ongoing == nil)
     }
 }
