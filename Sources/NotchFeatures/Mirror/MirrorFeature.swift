@@ -189,23 +189,20 @@ public final class MirrorFeature: NotchFeature {
 }
 
 /// The capture session, confined to its own queue because starting and stopping it blocks for a
-/// moment. Configured on first use with the built-in camera, or else the first one found.
+/// moment. The camera is chosen again at each start, since a lid closes and webcams come and go.
 final class CameraSession: @unchecked Sendable {
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "cafe.opennotch.mirror", qos: .userInitiated)
-    // Only touched on `queue`.
-    private var configured = false
 
     /// Starts or stops the camera, then reports whether it runs and whether no camera was found.
     func run(_ running: Bool, completion: @escaping @Sendable (_ running: Bool, _ missing: Bool) -> Void) {
         queue.async { [self] in
             var missing = false
             if running {
-                if !configured {
-                    configured = configure()
-                    missing = !configured
+                if !session.isRunning {
+                    missing = !configure()
+                    if !missing { session.startRunning() }
                 }
-                if configured, !session.isRunning { session.startRunning() }
             } else if session.isRunning {
                 session.stopRunning()
             }
@@ -213,19 +210,28 @@ final class CameraSession: @unchecked Sendable {
         }
     }
 
+    /// The system's default camera when it can film, else the built-in one, else any that can. A
+    /// closed MacBook's camera is still listed, but suspended: it gives no picture.
     private func configure() -> Bool {
         let discovery = AVCaptureDevice.DiscoverySession(
             deviceTypes: [.builtInWideAngleCamera, .external], mediaType: .video, position: .unspecified)
+        let usable = discovery.devices.filter { !$0.isSuspended }
+        let preferred = AVCaptureDevice.default(for: .video)
         guard
-            let device = discovery.devices.first(where: { $0.deviceType == .builtInWideAngleCamera })
-                ?? discovery.devices.first,
-            let input = try? AVCaptureDeviceInput(device: device)
+            let device = usable.first(where: { $0.uniqueID == preferred?.uniqueID })
+                ?? usable.first(where: { $0.deviceType == .builtInWideAngleCamera })
+                ?? usable.first
         else { return false }
+        if (session.inputs.first as? AVCaptureDeviceInput)?.device.uniqueID == device.uniqueID { return true }
+        guard let input = try? AVCaptureDeviceInput(device: device) else { return false }
         session.beginConfiguration()
+        session.inputs.forEach(session.removeInput)
         // The mirror is a few hundred points wide: a VGA feed is plenty and keeps the camera cheap.
-        session.sessionPreset = session.canSetSessionPreset(.vga640x480) ? .vga640x480 : .medium
+        session.sessionPreset = .medium
         if session.canAddInput(input) { session.addInput(input) }
+        if session.canSetSessionPreset(.vga640x480) { session.sessionPreset = .vga640x480 }
         session.commitConfiguration()
+        Log.features.info("Mirror camera: \(device.localizedName, privacy: .public)")
         return !session.inputs.isEmpty
     }
 }
