@@ -54,7 +54,10 @@ public final class ShelfFeature: NotchFeature {
         refresh()
     }
 
-    public var view: some View { ShelfView(shelf: self) }
+    /// The links kept beside the files.
+    @ObservationIgnored public private(set) lazy var links = LinkStore()
+
+    public var view: some View { ShelfTabs(shelf: self, links: links) }
 
     /// Adds dropped files, skipping ones already on the shelf. Returns whether anything was added.
     @discardableResult
