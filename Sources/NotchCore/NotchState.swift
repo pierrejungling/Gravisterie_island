@@ -29,7 +29,7 @@ public enum FeatureID: String, CaseIterable, Hashable, Sendable {
         case .prompter: "text.alignleft"
         case .usage: "gauge.with.needle"
         case .agents: "apple.terminal"
-        case .respire: "smallcircle.filled.circle"
+        case .respire: "apple.logo"
         }
     }
 

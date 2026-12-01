@@ -62,7 +62,7 @@ public struct ThemeIcon: View {
         Group {
             if let symbol = Self.symbol(role, in: theme.icons.set) {
                 Image(systemName: symbol)
-                    .font(.system(size: size * Self.symbolScale))
+                    .font(.system(size: size * Self.symbolScale * Self.boost(role)))
                     .symbolRenderingMode(theme.icons.rendering == .hierarchical ? .hierarchical : .monochrome)
             } else if let image = Self.image(
                 role, in: theme.icons.set, stroke: theme.icons.stroke, cap: theme.icons.cap)
@@ -79,6 +79,11 @@ public struct ThemeIcon: View {
     /// A symbol's point size for the icon's frame: SF Symbols draw about as large as their font, so
     /// at 0.8 their ink matches a 24-unit set's.
     static let symbolScale: CGFloat = 0.8
+
+    /// The Apple logo draws smaller than its neighbors at the same point size.
+    static func boost(_ role: IconRole) -> CGFloat {
+        if case .feature(.respire) = role { 1.15 } else { 1 }
+    }
 
     /// What a set's set.json says about drawing it.
     private struct SetInfo: Decodable {
@@ -105,6 +110,8 @@ public struct ThemeIcon: View {
 
     /// The SF Symbol a symbol set draws for `role`, or nil for a set of SVGs.
     @MainActor static func symbol(_ role: IconRole, in set: String) -> String? {
+        // Respire drives the lit Apple logo, so every set shows it as that logo.
+        if case .feature(.respire) = role { return "apple.logo" }
         guard drawsSymbols(set) else { return nil }
         return info(set)?.symbols?[role.name]
     }
@@ -121,7 +128,7 @@ public struct ThemeIcon: View {
         if let cached = images[key] { return cached }
         if let symbol = symbol(role, in: set) {
             let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: Self.size * Self.symbolScale, weight: .regular))
+                .withSymbolConfiguration(.init(pointSize: Self.size * Self.symbolScale * boost(role), weight: .regular))
             image?.isTemplate = true
             images[key] = image
             return image
