@@ -98,7 +98,7 @@ struct LinksView: View {
                     }
                 }
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 6)], spacing: 6) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 6)], spacing: 6) {
                 ForEach(store.links(in: name)) { row($0) }
             }
         }
@@ -113,10 +113,7 @@ struct LinksView: View {
                 flash(link.id.uuidString)
             } label: {
                 HStack(spacing: 9) {
-                    MorphingSymbol(name: done ? "checkmark" : Self.symbol(link.url))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.themeAccent)
-                        .frame(width: 22)
+                    thumbnail(link, done: done)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(link.title).themeFont(.body, size: 12, weight: .semibold).lineLimit(1)
                         Text(done ? "Copié" : Self.short(link.url))
@@ -142,7 +139,7 @@ struct LinksView: View {
         }
         .padding(.leading, 9)
         .padding(.trailing, 5)
-        .frame(height: 44)
+        .frame(height: 52)
         .background { shape.fill(.themeInk.opacity(done ? 0.12 : 0.06)) }
         .overlay {
             if done { shape.strokeBorder(theme.color(.accent).opacity(0.7), lineWidth: 1) } else {
@@ -158,6 +155,41 @@ struct LinksView: View {
             Divider()
             Button("Supprimer", role: .destructive) { store.remove(link) }
         }
+    }
+
+    /// The site's picture, else its icon, else a symbol for the kind of site; a tick once copied.
+    private func thumbnail(_ link: ShelfLink, done: Bool) -> some View {
+        let preview = LinkPreviews.shared.preview(of: link.url, saved: true)
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        return ZStack {
+            shape.fill(.themeInk.opacity(0.07))
+            if let picture = preview?.picture {
+                Image(nsImage: picture).resizable().aspectRatio(contentMode: .fill)
+            } else if let icon = preview?.icon {
+                Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit).frame(width: 22, height: 22)
+            } else {
+                Image(systemName: Self.symbol(link.url))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.themeAccent)
+            }
+            if done {
+                shape.fill(theme.color(.accent).opacity(0.9))
+                Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
+        }
+        .frame(width: 38, height: 38)
+        .clipShape(shape)
+        // The site's own icon on the corner of its picture, to tell two pages apart from two sites.
+        .overlay(alignment: .bottomTrailing) {
+            if preview?.picture != nil, let icon = preview?.icon, !done {
+                Image(nsImage: icon).resizable().frame(width: 14, height: 14)
+                    .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                    .shadow(color: .black.opacity(0.35), radius: 1)
+                    .offset(x: 3, y: 3)
+            }
+        }
+        .animation(.spring(duration: 0.25, bounce: 0.25), value: done)
     }
 
     private var editor: some View {

@@ -146,3 +146,7 @@ update this file.
 ## Gravisterie Island: video thumbnails
 
 When macOS gives no cover for a video playing in Safari or Chrome and the Media tab is open, the app reads the browser's tab titles and addresses through AppleScript (macOS asks first). For a YouTube video only, it then downloads the thumbnail from i.ytimg.com, with no cookies. Addresses are not stored or sent anywhere else.
+
+## Gravisterie Island: link previews
+
+When the Clipboard or the shelf's links are on screen, the app asks each link's site for its preview picture and icon, with no cookies, and keeps them on this Mac. Only public web sites are asked. A copied link with a query, a fragment, or a long code in its path only has its site's home page asked for. Turn this off with `links.previews`.

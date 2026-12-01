@@ -22,6 +22,8 @@ struct ClipboardView: View {
     // ponytail: the bento grid isn't lazy, so it lays out a page at a time rather than all 200.
     @State private var shown = Self.page
     @State private var filter = ClipFilter.all
+    /// What was just copied, shown as such for a moment: a card's id and the button used, or a path.
+    @State private var copied: String?
     /// File groups whose list is unfolded.
     @State private var unfolded: Set<ClipItem.ID> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -66,7 +68,7 @@ struct ClipboardView: View {
                 .textFieldStyle(.plain)
                 .themeFont(.body, .body)
                 .focused($searching)
-                .onSubmit { if let first = found.first { clipboard.pick(first) } }
+                .onSubmit { if let first = found.first { copy(first) } }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
@@ -127,7 +129,7 @@ struct ClipboardView: View {
         ZStack {
             ForEach(Array(found.prefix(9).enumerated()), id: \.element.id) { index, item in
                 let key = KeyEquivalent(Character("\(index + 1)"))
-                Button("") { clipboard.pick(item) }.keyboardShortcut(key, modifiers: .command)
+                Button("") { copy(item) }.keyboardShortcut(key, modifiers: .command)
                 Button("") { clipboard.paste(item) }.keyboardShortcut(key, modifiers: [.command, .option])
             }
         }
@@ -251,7 +253,7 @@ struct ClipboardView: View {
             Button {
                 if !selecting {
                     // ⌥-click pastes straight into the app in front.
-                    NSEvent.modifierFlags.contains(.option) ? clipboard.paste(item) : clipboard.pick(item)
+                    NSEvent.modifierFlags.contains(.option) ? clipboard.paste(item) : copy(item)
                 } else if ticked {
                     selected.remove(item.id)
                 } else {
@@ -280,15 +282,18 @@ struct ClipboardView: View {
         .padding(9)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background {
-            if let tint { card.fill(tint) } else { card.fill(.themeInk.opacity(ticked ? 0.13 : 0.06)) }
+            if let tint { card.fill(tint) } else { card.fill(.themeInk.opacity(ticked || done(item) ? 0.12 : 0.06)) }
         }
         .overlay {
-            card.stroke(ticked ? theme.color(.accent) : theme.color(.ink).opacity(0.08), lineWidth: ticked ? 2 : 1)
+            card.stroke(
+                ticked ? theme.color(.accent) : done(item) ? theme.color(.accent).opacity(0.7) : theme.color(.ink).opacity(0.08),
+                lineWidth: ticked ? 2 : 1)
         }
+        .animation(.easeOut(duration: 0.18), value: done(item))
         // Dragged out of the notch, a card drops what it holds into another app.
         .onDrag { dragged(item) }
         .contextMenu {
-            Button("Copier") { clipboard.pick(item) }
+            Button("Copier") { copy(item) }
             Button(item.favorite ? "Retirer des favoris" : "Ajouter aux favoris") { clipboard.toggleFavorite(item) }
             Picker(
                 "Couleur",
@@ -317,22 +322,16 @@ struct ClipboardView: View {
         HStack(spacing: 5) {
             switch item.kind {
             case .link:
-                action("doc.on.doc", "Copier") { clipboard.pick(item) }
+                copyButton(item, "doc.on.doc", "Copier")
                 action("safari", "Ouvrir", prominent: true) { clipboard.open(item) }
             case .files:
                 if item.imageFilePath != nil {
-                    action("photo", "Image", prominent: clipboard.imageFileChoice == .image) {
-                        clipboard.pick(item, as: .image)
-                    }
-                    .help("Recopier l'image elle-même")
-                    action("doc", "Fichier", prominent: clipboard.imageFileChoice == .file) {
-                        clipboard.pick(item, as: .file)
-                    }
-                    .help("Recopier le fichier")
+                    copyButton(item, "photo", "Image", as: .image, prominent: clipboard.imageFileChoice == .image)
+                        .help("Recopier l'image elle-même")
+                    copyButton(item, "doc", "Fichier", as: .file, prominent: clipboard.imageFileChoice == .file)
+                        .help("Recopier le fichier")
                 } else {
-                    action("doc.on.doc", item.paths.count > 1 ? "Tout copier" : "Copier") {
-                        clipboard.pick(item, as: .file)
-                    }
+                    copyButton(item, "doc.on.doc", item.paths.count > 1 ? "Tout copier" : "Copier", as: .file)
                 }
                 action("folder", nil) { clipboard.reveal(item.existingFiles) }
                     .help(item.existingFiles.isEmpty ? "Introuvable : déplacé ou supprimé" : "Afficher dans le Finder")
@@ -346,7 +345,7 @@ struct ClipboardView: View {
                     .help(unfolded.contains(item.id) ? "Replier la liste" : "Voir les fichiers un par un")
                 }
             case .image, .text:
-                action("doc.on.doc", "Copier") { clipboard.pick(item) }
+                copyButton(item, "doc.on.doc", "Copier")
             }
             Spacer(minLength: 0)
             action("arrow.down.doc", nil) { clipboard.paste(item) }
@@ -359,7 +358,7 @@ struct ClipboardView: View {
     ) -> some View {
         Button(action: perform) {
             HStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+                MorphingSymbol(name: symbol).font(.system(size: 10, weight: .semibold))
                 if let title {
                     Text(title).themeFont(.body, size: 10.5, weight: .semibold).lineLimit(1).fixedSize()
                 }
@@ -376,6 +375,34 @@ struct ClipboardView: View {
         .accessibilityLabel(title ?? symbol)
     }
 
+    /// Copies without closing the notch, and says so on the card, as the shelf's links do.
+    private func copy(_ item: ClipItem, as form: PickForm = .automatic) {
+        clipboard.pick(item, as: form, keepingPlace: true)
+        // The button that shows the tick: the one asked for, else the one the click stands for.
+        let used: PickForm =
+            form != .automatic ? form : item.imageFilePath == nil ? .automatic : clipboard.imageFileChoice == .image ? .image : .file
+        flash("\(item.id)/\(item.kind == .files && item.imageFilePath == nil ? .file : used)")
+    }
+
+    private func flash(_ key: String) {
+        copied = key
+        Task {
+            try? await Task.sleep(for: .seconds(1.4))
+            if copied == key { copied = nil }
+        }
+    }
+
+    private func done(_ item: ClipItem) -> Bool { copied?.hasPrefix("\(item.id)/") == true }
+
+    private func copyButton(
+        _ item: ClipItem, _ symbol: String, _ title: String, as form: PickForm = .automatic, prominent: Bool = false
+    ) -> some View {
+        let ticked = copied == "\(item.id)/\(form)"
+        return action(ticked ? "checkmark" : symbol, ticked ? "Copié" : title, prominent: prominent) {
+            copy(item, as: form)
+        }
+    }
+
     /// The group's files, each to copy or show on its own.
     private func fileList(_ item: ClipItem) -> some View {
         VStack(spacing: 2) {
@@ -389,7 +416,11 @@ struct ClipboardView: View {
                         .truncationMode(.middle)
                     Spacer(minLength: 4)
                     if here {
-                        action("doc.on.doc", nil) { clipboard.pickFile(path) }.help("Copier ce fichier seul")
+                        action(copied == path ? "checkmark" : "doc.on.doc", nil) {
+                            clipboard.pickFile(path)
+                            flash(path)
+                        }
+                        .help("Copier ce fichier seul")
                         action("folder", nil) { clipboard.reveal([URL(filePath: path)]) }.help("Afficher dans le Finder")
                     } else {
                         Text("Introuvable").themeFont(.body, size: 10).foregroundStyle(.themeSecondary)
@@ -481,14 +512,24 @@ struct ClipboardView: View {
                     .truncationMode(.middle)
             }
         case .link:
+            let preview = LinkPreviews.shared.preview(of: item.text)
             VStack(alignment: .leading, spacing: 4) {
-                Text(URL(string: item.text)?.host() ?? item.text)
-                    .themeFont(.body, .callout, weight: .semibold)
-                    .lineLimit(2)
+                if let picture = preview?.picture {
+                    LinkPicture(picture: picture, height: 96)
+                }
+                HStack(spacing: 6) {
+                    if let icon = preview?.icon {
+                        Image(nsImage: icon).resizable().frame(width: 16, height: 16)
+                            .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                    }
+                    Text(URL(string: item.text)?.host() ?? item.text)
+                        .themeFont(.body, .callout, weight: .semibold)
+                        .lineLimit(2)
+                }
                 Text(item.text)
                     .themeFont(.body, .caption2)
                     .foregroundStyle(.themeInk.opacity(0.6))
-                    .lineLimit(3)
+                    .lineLimit(2)
             }
         case .text:
             if let swatch = Self.hexColor(item.text) {
@@ -534,6 +575,22 @@ struct ClipboardView: View {
     private func detail(_ item: ClipItem) -> String {
         let when = item.copied.formatted(.relative(presentation: .named))
         return [item.source, when].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// A site's preview picture, cropped to a band.
+struct LinkPicture: View {
+    let picture: NSImage
+    let height: CGFloat
+
+    var body: some View {
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .overlay { Image(nsImage: picture).resizable().aspectRatio(contentMode: .fill) }
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .transition(.opacity)
+            .accessibilityHidden(true)
     }
 }
 

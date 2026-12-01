@@ -91,6 +91,7 @@ extension ClipboardFeature {
         let trusted = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         pick(item, as: form)
         guard trusted else { return }
+        onPicked?()  // pasting needs the keyboard back in the app in front
         Task {
             // Time for the notch to close and give the keyboard back.
             try? await Task.sleep(for: .milliseconds(220))

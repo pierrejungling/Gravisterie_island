@@ -104,7 +104,7 @@ struct ClipboardTests {
         let one = try #require(clipboard.items.last)
         clipboard.pick(one)
         clipboard.check()
-        #expect(pasteboard.string(forType: .string) == "one" && picked)
+        #expect(pasteboard.string(forType: .string) == "one" && !picked, "copying leaves the notch open")
         #expect(clipboard.items.map(\.text) == ["one", "two"], "back at the top, and only once")
     }
 

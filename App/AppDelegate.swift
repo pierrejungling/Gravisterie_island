@@ -211,7 +211,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self, coordinator?.toggle(.clipboard) == true else { return }
             clipboard.wantsSearch = true
         }
-        clipboard.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         clipboard.onPicked = { [weak coordinator] in coordinator?.dismissAll() }
         media.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         media.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .media) }

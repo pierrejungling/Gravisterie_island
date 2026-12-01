@@ -64,8 +64,6 @@ public final class ClipboardFeature: NotchFeature {
     }
     /// Set when the Clipboard tab opens from its shortcut, so the search field takes the keyboard.
     public var wantsSearch = false
-    /// Raised when an item goes back on the clipboard.
-    @ObservationIgnored public var onActivity: ((Activity) -> Void)?
     /// Called after the user picks an item, to close the notch.
     @ObservationIgnored public var onPicked: (() -> Void)?
 
@@ -186,7 +184,9 @@ public final class ClipboardFeature: NotchFeature {
     /// Puts an item back on the clipboard, at the top of the history, and closes the notch.
     public func pick(_ item: ClipItem) { pick(item, as: .automatic) }
 
-    func pick(_ item: ClipItem, as form: PickForm) {
+    /// `keepingPlace` leaves the card where it is, so the panel can show it as copied without it
+    /// jumping from under the pointer.
+    func pick(_ item: ClipItem, as form: PickForm, keepingPlace: Bool = false) {
         // The picture of an image file, read before the clipboard is emptied.
         let asImage = form == .image || (form == .automatic && imageFileChoice == .image)
         let picture = asImage ? item.imageFilePath.flatMap { NSImage(contentsOfFile: $0) } : nil
@@ -204,14 +204,12 @@ public final class ClipboardFeature: NotchFeature {
             if let image = image(for: item) { pasteboard.writeObjects([image]) }
         }
         lastChange = pasteboard.changeCount  // our own copy isn't news
+        guard !keepingPlace else { return }
         var used = item
         used.copied = .now
         items.removeAll { $0.id == item.id }
         items.insert(used, at: 0)
         save()
-        onPicked?()
-        onActivity?(
-            Activity(feature: .clipboard, symbol: "doc.on.clipboard.fill", title: "Copié", duration: .seconds(2)))
     }
 
     /// One file out of a group, on its own.
@@ -219,9 +217,6 @@ public final class ClipboardFeature: NotchFeature {
         pasteboard.clearContents()
         pasteboard.writeObjects([URL(filePath: path) as NSURL])
         lastChange = pasteboard.changeCount
-        onPicked?()
-        onActivity?(
-            Activity(feature: .clipboard, symbol: "doc.on.clipboard.fill", title: "Copié", duration: .seconds(2)))
     }
 
     public func toggleFavorite(_ item: ClipItem) {

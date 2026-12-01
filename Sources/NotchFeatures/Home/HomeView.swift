@@ -35,6 +35,8 @@ public struct HomeView: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// The clipboard row just copied, shown as such for a moment.
+    @State private var copiedClip: ClipItem.ID?
     /// The cards rise into place once the tab is open.
     @State private var appeared = false
     /// The pointer is over Home, which shows the pencil.
@@ -1225,17 +1227,33 @@ public struct HomeView: View {
 
     private func clipRow(_ item: ClipItem) -> some View {
         let line = Self.line(for: item)
+        let done = copiedClip == item.id
         return Button {
-            clipboard.pick(item)
+            clipboard.pick(item, as: .automatic, keepingPlace: true)
+            copiedClip = item.id
+            Task {
+                try? await Task.sleep(for: .seconds(1.4))
+                if copiedClip == item.id { copiedClip = nil }
+            }
         } label: {
             HStack(spacing: 6) {
-                ThemeSymbol(Self.symbol(for: item.kind))
-                    .themeFont(.body, size: 10)
-                    .foregroundStyle(secondary)
-                    .frame(width: 12)
+                Group {
+                    if done {
+                        Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.themeAccent)
+                    } else {
+                        ThemeSymbol(Self.symbol(for: item.kind))
+                            .themeFont(.body, size: 10)
+                            .foregroundStyle(secondary)
+                    }
+                }
+                .frame(width: 12)
                 Text(line).themeFont(.body, size: 12)
                 Spacer(minLength: 0)
+                if done {
+                    Text("Copié").themeFont(.body, size: 11).foregroundStyle(.themeAccent).transition(.opacity)
+                }
             }
+            .animation(.easeOut(duration: 0.18), value: done)
             .lineLimit(1)
             .contentShape(Rectangle())
         }
