@@ -22,7 +22,7 @@ Basé sur [ILoveNotch](https://github.com/niyamvora/ILoveNotch) 2.0.0 de Niyam V
 - Notes : tes notes Apple (iCloud) dans l'onglet : lire, créer, modifier le texte simple. Les notes riches s'affichent avec leur mise en forme, images, tableaux et liens (page sans script ni accès réseau) ; elles restent en lecture seule pour ne rien abîmer.
 - Son : le volume d'une app monte jusqu'à 200 % (la partie amplifiée en ambre, cran à 100 %, crêtes adoucies).
 - La pilule Claude compte la durée du travail en cours.
-- Écran avec encoche : les live activities se posent de part et d'autre de la caméra (repères à gauche, lecture à droite, plusieurs à la fois), et le panneau ouvert pend de l'encoche avec le nom de l'onglet et les boutons dans la bande noire.
+- Écran avec encoche ou île de caméra : les live activities se posent de part et d'autre de la caméra (repères à gauche, lecture à droite, plusieurs à la fois), et le panneau ouvert pend de la caméra avec le nom de l'onglet et les boutons dans la bande noire. Sur un écran à île flottante (un trou de caméra d'environ 59 pt), deux pilules à 6 pt de l'île, à sa hauteur.
 - Onglet Imprimante : suivi d'une Bambu Lab par le compte Bambu (avancement, heure de fin, couches, températures, bobines, image du modèle) et live activity, même hors du réseau local. Lecture seule. Caméra en direct sur le réseau local (« LAN Only Liveview » activé sur l'imprimante).
 - Étagère dans l'ordre Liens, Infos, Fichiers. Fichiers : une bibliothèque (titre, groupe, menu des versions PNG/SVG/PDF), avec « Dépôt rapide » pour les fichiers déposés en passant.
 - Liens, infos, fichiers et cartes du presse-papiers se glissent vers d'autres apps (toujours en copie).

@@ -84,7 +84,9 @@ struct NotchView: View {
         let resting = engine.state.restingActivity
         let size = metrics.size(for: engine.state, expanded: preferences.expandedSize)
         let open = presentation.openTab != nil
-        let outline = Self.shape(for: presentation, resting: resting != nil, on: metrics, radii: theme.radii)
+        let outline = Self.shape(
+            for: presentation, resting: resting != nil, on: metrics, radii: theme.radii,
+            wings: metrics.wings(for: metrics.wingActivities(in: engine.state)))
         ZStack(alignment: .top) {
             fill(outline, glass: showsGlass(presentation), open: open)
             if let tab = presentation.openTab {
@@ -192,7 +194,7 @@ struct NotchView: View {
     /// On a camera notch: marks at the left of the camera, readings at the right.
     private func wings(_ activities: [Activity]) -> some View {
         NotchWings(
-            layout: metrics.wings(for: activities), housing: metrics.housing.width,
+            layout: metrics.wings(for: activities), housing: metrics.housing.width + metrics.wingGap,
             point: { engine.send(.point($0)) }, choose: { engine.send(.selectTab($0)) }
         )
         .frame(height: metrics.housing.height)
@@ -202,9 +204,20 @@ struct NotchView: View {
     /// The open notch's corners come from the theme.
     static func shape(
         for presentation: NotchPresentationState, resting: Bool = false, on metrics: NotchMetrics,
-        radii: Theme.Radii = Themes.black.radii
+        radii: Theme.Radii = Themes.black.radii, wings: WingLayout = WingLayout()
     ) -> NotchShape {
         let open = presentation.openTab != nil
+        if metrics.floating, let island = metrics.notch {
+            // Under macOS's island ring: a pill, in two pieces beside the island when something is
+            // announced, one all through when it's open.
+            var announcing = false
+            if case .transient = presentation { announcing = true }
+            let showing = !open && (resting || announcing) && !wings.items.isEmpty
+            return NotchShape(
+                topRadius: 0, bottomRadius: open ? 26 : island.height / 2, flushTop: false,
+                gapStart: showing ? wings.left : 0,
+                gapEnd: showing ? wings.left + island.width + metrics.wingGap : 0)
+        }
         guard metrics.notch != nil else {
             return NotchShape(topRadius: 0, bottomRadius: open ? 24 : Self.pillRadius, flushTop: false)
         }
@@ -278,7 +291,7 @@ struct NotchView: View {
             if open, !glass, let glow = theme.surface.glow { glowing(outline, glow).transition(.opacity) }
             // Over glass, the camera housing stays black, or a theme's band runs the whole width at
             // its height.
-            if glass, metrics.notch != nil {
+            if glass, metrics.notch != nil, !(metrics.floating && !open) {
                 if let band = theme.surface.band {
                     Rectangle().fill(band.color).frame(height: metrics.housing.height).clipShape(outline)
                 } else if let notch = metrics.notch {
@@ -317,7 +330,7 @@ struct NotchView: View {
     /// wanted: the half outside the outline is clipped away.
     private func pillRim(_ outline: NotchShape, open: Bool) -> some View {
         outline.stroke(Color.white.opacity(0.2), lineWidth: 2)
-            .opacity(!open && metrics.notch == nil && keepsFrost ? 1 : 0)
+            .opacity(!open && (metrics.notch == nil || metrics.floating) && keepsFrost ? 1 : 0)
             .allowsHitTesting(false)
     }
 
@@ -354,7 +367,7 @@ struct NotchView: View {
     private var sheet: some View {
         let surface = theme.surface
         let inset = surface.border?.width ?? 0
-        let side = (metrics.notch == nil ? 0 : theme.radii.notchTop) + inset
+        let side = (metrics.notch == nil || metrics.floating ? 0 : theme.radii.notchTop) + inset
         let top =
             surface.band == nil ? (metrics.notch?.height ?? 0) + inset : contentPadding.top + (keepsFrost ? SoftHeader.height : Self.headerHeight) + 4
         let shape = RoundedRectangle(cornerRadius: max(theme.radii.notchBottom - inset, 4), style: .continuous)
@@ -590,7 +603,7 @@ struct NotchView: View {
     /// sides of the notch outline sit inside its frame by the top radius, and the bottom corners are
     /// rounded.
     private var contentPadding: EdgeInsets {
-        let side = (metrics.notch == nil ? 0 : theme.radii.notchTop) + 22
+        let side = (metrics.notch == nil || metrics.floating ? 0 : theme.radii.notchTop) + 22
         return EdgeInsets(top: (metrics.notch?.height ?? 0) + 10, leading: side, bottom: 22, trailing: side)
     }
 

@@ -10,6 +10,9 @@ struct NotchMetrics: Equatable {
     var screen: CGRect
     /// The physical notch, a stand-in drawn on a display without one, or nil for the floating pill.
     var notch: CGSize?
+    /// The camera is a floating island, as on a MacBook whose display has no notch: a black pill a few
+    /// points under the top edge. `notch` is then that pill, and the surface floats where it does.
+    var floating = false
     /// Where the notch is centered: the middle of the gap, which can sit a hair off the display's
     /// center (half a point left on a 14" MacBook Pro), or the display's center without a notch.
     var centerX: CGFloat
@@ -36,6 +39,14 @@ struct NotchMetrics: Equatable {
     }
     static let pillMaxWidth: CGFloat = 400  // the most the pill grows around a live activity
     static let pillInset: CGFloat = 3  // gap above the floating pill
+    /// The island as measured on a display that has one: as wide as the camera's gap, 9 pt shorter
+    /// than the safe area, and 8.5 pt down from the top edge, so it ends at the safe area's.
+    static let islandTop: CGFloat = 8.5
+    static let islandShortfall: CGFloat = 9
+    /// A gap this narrow is a camera island, not a notch cutout (a 14" MacBook Pro's is 185 pt).
+    static let islandGapLimit: CGFloat = 120
+    /// Between the island and the activities beside it.
+    static let islandRing: CGFloat = 6
     static let hoverGrowth = CGSize(width: 12, height: 4)  // hover feedback
     static let activityWing: CGFloat = 120  // the most a live activity's row reaches past each side of the notch
     static let ongoingTab: CGFloat = 120  // the most an ongoing activity reaches beside the notch, over the menu bar
@@ -54,8 +65,14 @@ struct NotchMetrics: Equatable {
         centerX = screen.midX
         notch = standIn
         if safeAreaTop > 0, let left, let right {
-            notch = CGSize(width: max(0, right.minX - left.maxX), height: safeAreaTop)
+            let gap = max(0, right.minX - left.maxX)
             centerX = (left.maxX + right.minX) / 2
+            if gap < Self.islandGapLimit {
+                notch = CGSize(width: gap, height: safeAreaTop - Self.islandShortfall)
+                floating = true
+            } else {
+                notch = CGSize(width: gap, height: safeAreaTop)
+            }
         }
     }
 
@@ -92,7 +109,7 @@ struct NotchMetrics: Equatable {
     /// sides, and it stops a point short of the housing's bottom edge. On notchless displays, a pill.
     var compactSize: CGSize {
         guard let notch else { return Self.pill }
-        return CGSize(width: notch.width, height: notch.height - 1)
+        return CGSize(width: notch.width, height: floating ? notch.height : notch.height - 1)
     }
 
     /// The open notch at the user's chosen size: never narrower than the notch plus room for the
@@ -113,7 +130,7 @@ struct NotchMetrics: Equatable {
             CGSize(width: housing.width + Self.hoverGrowth.width, height: housing.height + Self.hoverGrowth.height)
         case .transient(let activity) where notch != nil:
             // Left and right of the camera, in the height of the menu bar.
-            CGSize(width: housing.width + wings(for: [activity]).span, height: housing.height)
+            CGSize(width: housing.width + wingGap + wings(for: [activity]).span, height: housing.height)
         case .transient(let activity) where notch == nil && (Self.isPrint(activity) || Self.isAgent(activity)):
             CGSize(width: Self.ownWidth(of: activity) ?? 0, height: housing.height)
         case .transient(let activity) where activity.level != nil:
@@ -147,7 +164,8 @@ struct NotchMetrics: Equatable {
         let growth = state.presentation == .hoverArmed ? Self.hoverGrowth : .zero
         if notch != nil {
             let wings = wings(for: wingActivities(in: state))
-            return CGSize(width: housing.width + wings.span + growth.width, height: housing.height + growth.height)
+            return CGSize(
+                width: housing.width + wingGap + wings.span + growth.width, height: housing.height + growth.height)
         }
         // A floating pill shows several ongoing activities side by side.
         if notch == nil {
@@ -227,7 +245,10 @@ struct NotchMetrics: Equatable {
     }
 
     /// Gap between the top of the display and the shape: none on a notch, a little above a pill.
-    var topInset: CGFloat { notch == nil ? Self.pillInset : 0 }
+    var topInset: CGFloat { floating ? Self.islandTop : notch == nil ? Self.pillInset : 0 }
+
+    /// Room between the island's ring and what sits beside it, on both sides together.
+    var wingGap: CGFloat { floating ? 2 * Self.islandRing : 0 }
 
     /// Where the pointer counts as over a notch of `size` in `panel`, in screen coordinates. It
     /// reaches past the top of the display: a pointer pushed against the top edge sits at exactly the
@@ -250,7 +271,7 @@ struct NotchMetrics: Equatable {
                 width: notch == nil ? rowLimit + Self.hoverGrowth.width : 0,
                 height: housing.height),
             // The wings reach out on both sides, the right one furthest.
-            CGSize(width: housing.width + 2 * (WingLayout.leftLimit + 300), height: housing.height),
+            CGSize(width: housing.width + wingGap + 2 * (WingLayout.leftLimit + 300), height: housing.height),
             size(for: .expanded(tab: .media), expanded: NotchPreferences.maximumExpandedSize),
         ]
         let width = min(largest.map(\.width).max()! * Self.overshootRoom, screen.width)

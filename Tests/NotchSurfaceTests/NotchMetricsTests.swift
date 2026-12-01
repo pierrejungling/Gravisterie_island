@@ -262,3 +262,37 @@ struct NotchShapeTests {
         #expect(!path.contains(CGPoint(x: 1, y: 1)), "no square corners")
     }
 }
+
+/// A MacBook Pro whose display has a camera island instead of a notch, as measured: the gap between
+/// the auxiliary areas is 59 pt, the island is as wide, 31 pt tall, 8.5 pt below the top edge.
+private let islandMac = NotchMetrics(
+    screen: CGRect(x: 0, y: 0, width: 1736, height: 1133), safeAreaTop: 40,
+    left: CGRect(x: 0, y: 1093, width: 838.5, height: 40), right: CGRect(x: 897.5, y: 1093, width: 838.5, height: 40))
+
+struct IslandDisplayTests {
+    @Test func aNarrowGapIsAnIslandThatFloatsUnderTheTopEdge() throws {
+        let island = try #require(islandMac.notch)
+        #expect(islandMac.floating && island == CGSize(width: 59, height: 31))
+        #expect(islandMac.topInset == NotchMetrics.islandTop && !macBookPro14.floating)
+        #expect(abs(islandMac.centerX - 868) < 0.001)
+    }
+
+    @Test func activitiesSitBesideTheIslandAndNeverOverIt() throws {
+        let island = try #require(islandMac.notch)
+        let print = Activity(
+            feature: .printer, symbol: "printer.fill", title: "42 %", level: 0.42, duration: .zero, caption: "Impression")
+        var state = NotchState()
+        _ = state.handle(.show)
+        _ = state.handle(.setOngoings([print]))
+        let wings = islandMac.wings(for: [print])
+        let size = islandMac.size(for: state)
+        #expect(size.height == island.height && size.width == island.width + islandMac.wingGap + wings.span)
+        let shape = NotchView.shape(for: state.presentation, resting: true, on: islandMac, wings: wings)
+        #expect(!shape.flushTop && shape.gapStart == wings.left)
+        #expect(shape.gapEnd == wings.left + island.width + islandMac.wingGap, "the island's own room is left free")
+        // The panel holds the shape, with the island's distance from the top.
+        #expect(size.width <= islandMac.panelFrame.width && size.height + islandMac.topInset <= islandMac.panelFrame.height)
+        let open = NotchView.shape(for: .expanded(tab: .media), on: islandMac)
+        #expect(!open.flushTop && open.gapEnd == 0, "open, one pill hung from the island's height")
+    }
+}
