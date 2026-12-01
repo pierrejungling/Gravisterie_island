@@ -9,7 +9,6 @@ struct MusicPill: View {
     let activity: Activity
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var tint = Color.white.opacity(0.75)
 
     private var playing: Bool { activity.symbol != "pause.fill" }
 
@@ -23,9 +22,6 @@ struct MusicPill: View {
         .padding(.trailing, 10)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(activity.title)
-        .task(id: activity.artwork) {
-            tint = activity.artwork.flatMap(Self.color(of:)) ?? .white.opacity(0.75)
-        }
     }
 
     @ViewBuilder private var cover: some View {
@@ -44,7 +40,9 @@ struct MusicPill: View {
     }
 
     private var bars: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !playing || reduceMotion)) { timeline in
+        // Worked out when the cover changes, not on every frame.
+        let tint = activity.artwork.flatMap(Self.color(of:)) ?? .white.opacity(0.75)
+        return TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !playing || reduceMotion)) { timeline in
             let time = timeline.date.timeIntervalSinceReferenceDate
             Canvas { context, size in
                 for index in 0..<6 {
