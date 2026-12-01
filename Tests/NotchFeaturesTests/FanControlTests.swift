@@ -85,6 +85,7 @@ struct SensorScaleTests {
             sample.chip = 40
             return sample
         })
+        sensors.series = .chip
         sensors.range = .hour1
         #expect(sensors.points(now: end).count == 180, "an hour of readings every twenty seconds")
         sensors.range = .minutes15

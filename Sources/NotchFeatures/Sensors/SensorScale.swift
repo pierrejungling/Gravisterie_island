@@ -4,13 +4,18 @@ import SwiftUI
 
 /// What a temperature is the temperature of.
 enum SensorKind: String, CaseIterable, Identifiable, Sendable {
-    case chip, storage, battery
+    case chip, cpu, gpu, storage, battery
+
+    /// What the Sensors tab shows: the processor and the graphics chip stand for the chip.
+    static let shown: [SensorKind] = [.cpu, .gpu, .storage, .battery]
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .chip: "Puce"
+        case .cpu: "CPU"
+        case .gpu: "GPU"
         case .storage: "SSD"
         case .battery: "Batterie"
         }
@@ -24,7 +29,7 @@ enum SensorKind: String, CaseIterable, Identifiable, Sendable {
     /// is happiest below 35 ° and a drive below about 55 °.
     var limits: [Double] {
         switch self {
-        case .chip: [60, 80, 95]
+        case .chip, .cpu, .gpu: [60, 80, 95]
         case .storage: [55, 70, 80]
         case .battery: [35, 40, 45]
         }
@@ -33,7 +38,7 @@ enum SensorKind: String, CaseIterable, Identifiable, Sendable {
     /// Where the scale starts, in degrees: below this everything is the coolest green.
     var floor: Double {
         switch self {
-        case .chip: 40
+        case .chip, .cpu, .gpu: 40
         case .storage: 30
         case .battery: 25
         }
@@ -87,6 +92,8 @@ enum SensorKind: String, CaseIterable, Identifiable, Sendable {
     func value(in snapshot: SensorSnapshot) -> Double? {
         switch self {
         case .chip: snapshot.chip
+        case .cpu: snapshot.cpu
+        case .gpu: snapshot.gpu
         case .storage: snapshot.storage
         case .battery: snapshot.battery
         }
@@ -111,10 +118,10 @@ enum SensorKind: String, CaseIterable, Identifiable, Sendable {
     /// What it means, in a few words.
     func meaning(of zone: HeatZone) -> String {
         switch (self, zone) {
-        case (.chip, .normal): "Repos ou usage courant. Ventilateurs au minimum ou à l'arrêt."
-        case (.chip, .sustained): "Charge soutenue : vidéo, jeu, compilation. Les ventilateurs accélèrent. Normal."
-        case (.chip, .high): "Très sollicitée. Refroidissement à fond ; le Mac peut commencer à ralentir."
-        case (.chip, .critical): "Limite. Le Mac se bride pour se protéger. À éviter longtemps."
+        case (.chip, .normal), (.cpu, .normal), (.gpu, .normal): "Repos ou usage courant. Ventilateurs au minimum ou à l'arrêt."
+        case (.chip, .sustained), (.cpu, .sustained), (.gpu, .sustained): "Charge soutenue : vidéo, jeu, compilation. Les ventilateurs accélèrent. Normal."
+        case (.chip, .high), (.cpu, .high), (.gpu, .high): "Très sollicitée. Refroidissement à fond ; le Mac peut commencer à ralentir."
+        case (.chip, .critical), (.cpu, .critical), (.gpu, .critical): "Limite. Le Mac se bride pour se protéger. À éviter longtemps."
         case (.storage, .normal): "Température courante d'un SSD."
         case (.storage, .sustained): "Gros transferts de fichiers. Normal, brièvement."
         case (.storage, .high): "Chaud : le SSD risque de ralentir."

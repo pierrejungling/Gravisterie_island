@@ -289,6 +289,14 @@ struct FeatureSnapshotTests {
             var sample = sensors.snapshot
             sample.at = end.addingTimeInterval(Double(index - 1080) * 20)
             sample.chip = 45 + 18 * sin(Double(index) / 60) + Double(index % 7)
+            sample.cpu = 52 + 8 * sin(Double(index) / 70)
+            sample.cpuHottest = 61
+            sample.gpu = 48 + 5 * sin(Double(index) / 50)
+            sample.gpuHottest = 56
+            sample.gpuLoad = 0.2 + 0.15 * sin(Double(index) / 30)
+            sample.cores = (0..<16).map { 0.1 + 0.1 * Double($0 % 4) }
+            sample.memory = MemoryReading(
+                total: 24 << 30, used: 15 << 30, compressed: 3 << 30, cached: 7 << 30, swap: 3 << 30, pressure: 1)
             sample.storage = 38 + 6 * sin(Double(index) / 90)
             sample.battery = 31 + 5 * sin(Double(index) / 120)
             return sample
@@ -302,6 +310,15 @@ struct FeatureSnapshotTests {
         try render(SensorsView(sensors: sensors, guide: true), name: "sensors-guide-narrow", settles: true)
         sensors.series = .chip
         sensors.range = .minutes3
+        sensors.show(apps: [
+            AppLoad(id: "a", name: "ScreenFlow", path: "/Applications/Safari.app", cpu: 90, gpu: 3),
+            AppLoad(id: "b", name: "Claude", path: "/Applications/Safari.app", cpu: 60, gpu: 1.2),
+            AppLoad(id: "c", name: "Google Chrome", path: "/Applications/Safari.app", cpu: 40, gpu: 14),
+            AppLoad(id: "d", name: "WindowServer", path: nil, cpu: 12, gpu: 22),
+            AppLoad(id: "e", name: "Xcode", path: "/Applications/Safari.app", cpu: 4, gpu: 0.1),
+        ])
+        try render(SensorsView(sensors: sensors, apps: true), name: "sensors-hardware", size: CGSize(width: 640, height: 300), settles: true)
+        try render(SensorsView(sensors: sensors, apps: true), name: "sensors-hardware-narrow", settles: true)
         sensors.helper = .missing
         try render(sensors.view, name: "sensors-nohelper", size: CGSize(width: 640, height: 240), settles: true)
         sensors.helper = .ready

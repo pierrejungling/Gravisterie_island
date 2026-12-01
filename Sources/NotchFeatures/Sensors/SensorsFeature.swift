@@ -9,6 +9,14 @@ public struct SensorSnapshot: Equatable, Sendable {
     /// The chip's dies, average and hottest.
     public var chip: Double?
     public var chipHottest: Double?
+    /// The processor's cores and the graphics chip, from the controller's own sensors.
+    public var cpu: Double?
+    public var cpuHottest: Double?
+    public var gpu: Double?
+    public var gpuHottest: Double?
+    /// How busy the graphics chip is, from 0 to 1.
+    public var gpuLoad: Double?
+    public var memory: MemoryReading?
     public var storage: Double?
     public var battery: Double?
     public var fans: [FanReading] = []
@@ -49,6 +57,16 @@ public final class SensorsFeature: NotchFeature {
     }
     /// Whether this Mac has any sensor to read.
     private(set) var available = true
+    /// Every app's load, while the applications page is open; empty until two readings have been made.
+    private(set) var appLoads: [AppLoad] = []
+    private(set) var appsMeasured = false
+    /// Whether the applications page is open, which is what starts reading them.
+    var watchesApps = false {
+        didSet {
+            guard watchesApps != oldValue else { return }
+            watchesApps ? startApps() : stopApps()
+        }
+    }
 
     // MARK: Fan control
 
@@ -85,6 +103,13 @@ public final class SensorsFeature: NotchFeature {
     @ObservationIgnored private let smc = SMCReader()
     @ObservationIgnored private let temperatures = TemperatureReader()
     @ObservationIgnored private let load = CPULoadReader()
+    @ObservationIgnored private let graphics = GPUReader()
+    @ObservationIgnored private let memoryReader = MemoryReader()
+    @ObservationIgnored private let appReader = AppLoadReader()
+    /// The sensors that say the processor's and the graphics chip's temperature, found once.
+    @ObservationIgnored private lazy var cpuKeys: [String] = sensorKeys(prefixes: ["Tp", "Te"])
+    @ObservationIgnored private lazy var gpuKeys: [String] = sensorKeys(prefixes: ["Tg"])
+    @ObservationIgnored private var appTask: Task<Void, Never>?
     @ObservationIgnored private var task: Task<Void, Never>?
     static let capacity = 90
     static let longCapacity = 1080
@@ -97,7 +122,7 @@ public final class SensorsFeature: NotchFeature {
     init(defaults: UserDefaults) {
         self.defaults = defaults
         manualPercent = defaults.object(forKey: Self.percentKey) as? Double ?? 60
-        series = defaults.string(forKey: Self.seriesKey).flatMap(SensorKind.init(rawValue:)) ?? .chip
+        series = defaults.string(forKey: Self.seriesKey).flatMap(SensorKind.init(rawValue:)).flatMap { SensorKind.shown.contains($0) ? $0 : nil } ?? .cpu
         range = defaults.string(forKey: Self.rangeKey).flatMap(SensorRange.init(rawValue:)) ?? .minutes3
     }
 
@@ -129,6 +154,20 @@ public final class SensorsFeature: NotchFeature {
             next.chip = dies.reduce(0, +) / Double(dies.count)
             next.chipHottest = dies.max()
         }
+        if let smc {
+            let cpus = cpuKeys.compactMap { smc.value($0) }.filter { $0 > 5 && $0 < 150 }
+            if !cpus.isEmpty {
+                next.cpu = cpus.reduce(0, +) / Double(cpus.count)
+                next.cpuHottest = cpus.max()
+            }
+            let gpus = gpuKeys.compactMap { smc.value($0) }.filter { $0 > 5 && $0 < 150 }
+            if !gpus.isEmpty {
+                next.gpu = gpus.reduce(0, +) / Double(gpus.count)
+                next.gpuHottest = gpus.max()
+            }
+        }
+        next.gpuLoad = graphics.read().load
+        next.memory = memoryReader.read()
         next.storage = temps.first { $0.key.contains("NAND") }?.value
         next.battery = temps["gas gauge battery"] ?? smc?.value("TB0T")
         next.fans = smc?.fans() ?? []
@@ -144,6 +183,42 @@ public final class SensorsFeature: NotchFeature {
             longHistory.append(next)
             if longHistory.count > Self.longCapacity { longHistory.removeFirst(longHistory.count - Self.longCapacity) }
         }
+    }
+
+    /// The keys of `prefixes` that this Mac answers with a plausible temperature.
+    private func sensorKeys(prefixes: [String]) -> [String] {
+        guard let smc else { return [] }
+        return prefixes.flatMap { smc.keys(prefix: $0) }.filter { key in
+            smc.value(key).map { $0 > 5 && $0 < 150 } ?? false
+        }
+    }
+
+    private func startApps() {
+        appTask?.cancel()
+        appsMeasured = false
+        appTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                if let loads = self.appReader.read() {
+                    self.appLoads = loads
+                    self.appsMeasured = true
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    private func stopApps() {
+        appTask?.cancel()
+        appTask = nil
+        appLoads = []
+        appsMeasured = false
+    }
+
+    /// For snapshots and tests.
+    func show(apps: [AppLoad]) {
+        appLoads = apps
+        appsMeasured = true
     }
 
     /// Fills the histories, for snapshots and tests.

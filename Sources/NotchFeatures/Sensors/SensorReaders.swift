@@ -82,6 +82,20 @@ final class SMCReader: @unchecked Sendable {
         }
     }
 
+    /// Every key whose name starts with `prefix`, for finding which sensors a Mac has.
+    func keys(prefix: String) -> [String] {
+        let total = Int(value("#KEY") ?? 0)
+        return (0..<total).compactMap { index in
+            var ask = [UInt8](repeating: 0, count: 80)
+            Self.put(&ask, 44, UInt32(index))
+            ask[42] = 8
+            guard let reply = call(ask) else { return nil }
+            let code = Self.get(reply, 0)
+            let name = String(bytes: [UInt8(code >> 24), UInt8(code >> 16 & 255), UInt8(code >> 8 & 255), UInt8(code & 255)], encoding: .ascii)
+            return name.flatMap { $0.hasPrefix(prefix) ? $0 : nil }
+        }
+    }
+
     /// Whether this Mac has `key` at all.
     func has(_ key: String) -> Bool { value(key) != nil }
 
@@ -204,5 +218,195 @@ final class CPULoadReader: @unchecked Sendable {
             let total = busy + delta[Int(CPU_STATE_IDLE)]
             return total > 0 ? busy / total : 0
         }
+    }
+}
+
+/// The graphics chip's load, and how much graphics time each process has used so far. Both come from
+/// the accelerator's public registry entries, so reading them takes no privileges.
+final class GPUReader: @unchecked Sendable {
+    struct Client {
+        var pid: Int32
+        var name: String
+        /// Nanoseconds of graphics work since the process started.
+        var time: UInt64
+    }
+
+    private func properties(_ entry: io_registry_entry_t) -> [String: Any]? {
+        var result: Unmanaged<CFMutableDictionary>?
+        guard IORegistryEntryCreateCFProperties(entry, &result, kCFAllocatorDefault, 0) == KERN_SUCCESS else { return nil }
+        return result?.takeRetainedValue() as? [String: Any]
+    }
+
+    /// The load of the whole chip, from 0 to 1, and each process's graphics time.
+    func read() -> (load: Double?, clients: [Client]) {
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &iterator) == KERN_SUCCESS
+        else { return (nil, []) }
+        defer { IOObjectRelease(iterator) }
+        var load: Double?
+        var times: [Int32: (name: String, time: UInt64)] = [:]
+        while case let accelerator = IOIteratorNext(iterator), accelerator != 0 {
+            defer { IOObjectRelease(accelerator) }
+            if let all = properties(accelerator), let stats = all["PerformanceStatistics"] as? [String: Any],
+                let percent = (stats["Device Utilization %"] as? NSNumber)?.doubleValue
+            {
+                load = max(load ?? 0, min(max(percent / 100, 0), 1))
+            }
+            var children: io_iterator_t = 0
+            guard IORegistryEntryGetChildIterator(accelerator, kIOServicePlane, &children) == KERN_SUCCESS else { continue }
+            defer { IOObjectRelease(children) }
+            while case let child = IOIteratorNext(children), child != 0 {
+                defer { IOObjectRelease(child) }
+                guard let all = properties(child), let creator = all["IOUserClientCreator"] as? String,
+                    let usage = all["AppUsage"] as? [[String: Any]]
+                else { continue }
+                // "pid 432, WindowServer"
+                let parts = creator.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                guard parts.count == 2, let pid = Int32(parts[0].replacingOccurrences(of: "pid ", with: "")) else { continue }
+                let time = usage.compactMap { ($0["accumulatedGPUTime"] as? NSNumber)?.uint64Value }.reduce(0, +)
+                times[pid] = (parts[1], (times[pid]?.time ?? 0) + time)
+            }
+        }
+        return (load, times.map { Client(pid: $0.key, name: $0.value.name, time: $0.value.time) })
+    }
+}
+
+/// An application's share of the processor and the graphics chip.
+public struct AppLoad: Identifiable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    /// Where the app lives, for its icon; nil for a process that isn't an app.
+    public var path: String?
+    /// Percent of one core, as Activity Monitor says it: 100 is one core busy, 400 four.
+    public var cpu: Double
+    /// Percent of the graphics chip's time.
+    public var gpu: Double
+}
+
+/// Works out each application's load between two readings: the processor time every process of the
+/// user has used (all the processes of one app, helpers included, add up) and the graphics time.
+final class AppLoadReader: @unchecked Sendable {
+    private struct Identity {
+        var key: String
+        var name: String
+        var path: String?
+    }
+
+    private var last: [Int32: (cpu: UInt64, gpu: UInt64)] = [:]
+    private var lastAt: UInt64 = 0
+    private var identities: [Int32: Identity] = [:]
+    private let graphics = GPUReader()
+    private let timebase: (numer: UInt64, denom: UInt64) = {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        return (UInt64(info.numer), UInt64(max(info.denom, 1)))
+    }()
+
+    /// Each app's load since the last reading, or nil the first time, when there is nothing to compare.
+    func read() -> [AppLoad]? {
+        let now = DispatchTime.now().uptimeNanoseconds
+        let gpuTimes = Dictionary(uniqueKeysWithValues: graphics.read().clients.map { ($0.pid, $0) })
+        var count = proc_listallpids(nil, 0)
+        guard count > 0 else { return nil }
+        var pids = [Int32](repeating: 0, count: Int(count) + 32)
+        count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<Int32>.size))
+        pids = Array(pids.prefix(Int(max(count, 0)))).filter { $0 > 0 }
+
+        var current: [Int32: (cpu: UInt64, gpu: UInt64)] = [:]
+        for pid in pids {
+            var usage = rusage_info_v4()
+            let status = withUnsafeMutablePointer(to: &usage) {
+                $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
+            }
+            let cpu = status == 0 ? (usage.ri_user_time &+ usage.ri_system_time) &* timebase.numer / timebase.denom : 0
+            current[pid] = (cpu, gpuTimes[pid]?.time ?? 0)
+        }
+        for (pid, client) in gpuTimes where current[pid] == nil { current[pid] = (0, client.time) }
+        defer {
+            last = current
+            lastAt = now
+            identities = identities.filter { current[$0.key] != nil }
+        }
+        guard lastAt > 0, now > lastAt else { return nil }
+        let wall = Double(now - lastAt)
+
+        var groups: [String: AppLoad] = [:]
+        for (pid, time) in current {
+            guard let before = last[pid] else { continue }
+            let cpu = Double(time.cpu &- before.cpu) / wall * 100
+            let gpu = Double(time.gpu &- before.gpu) / wall * 100
+            guard cpu > 0.04 || gpu > 0.04 else { continue }
+            let who = identity(of: pid, fallback: gpuTimes[pid]?.name)
+            var group = groups[who.key] ?? AppLoad(id: who.key, name: who.name, path: who.path, cpu: 0, gpu: 0)
+            group.cpu += max(cpu, 0)
+            group.gpu += max(gpu, 0)
+            groups[who.key] = group
+        }
+        return Array(groups.values)
+    }
+
+    private func identity(of pid: Int32, fallback: String?) -> Identity {
+        if let known = identities[pid] { return known }
+        var buffer = [CChar](repeating: 0, count: 4096)
+        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+        var found: Identity
+        if length > 0 {
+            let path = String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            if let range = path.range(of: ".app/") ?? (path.hasSuffix(".app") ? path.range(of: ".app", options: .backwards) : nil) {
+                let bundle = String(path[..<range.upperBound]).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                let appPath = "/" + bundle
+                let info = Bundle(path: appPath)?.infoDictionary
+                let name =
+                    (info?["CFBundleDisplayName"] as? String) ?? (info?["CFBundleName"] as? String)
+                    ?? URL(filePath: appPath).deletingPathExtension().lastPathComponent
+                found = Identity(key: appPath, name: name, path: appPath)
+            } else {
+                let name = URL(filePath: path).lastPathComponent
+                found = Identity(key: "process:" + name, name: name, path: nil)
+            }
+        } else {
+            let name = fallback ?? "pid \(pid)"
+            found = Identity(key: "process:" + name, name: name, path: nil)
+        }
+        identities[pid] = found
+        return found
+    }
+}
+
+/// What the memory is doing, as Activity Monitor adds it up.
+public struct MemoryReading: Equatable, Sendable {
+    public var total: UInt64
+    public var used: UInt64
+    public var compressed: UInt64
+    /// Files kept in memory in case they're wanted again, which the system gives back when asked.
+    public var cached: UInt64
+    public var swap: UInt64
+    /// 1 for normal, 2 for warning, 4 for critical, as the system says it.
+    public var pressure: Int
+}
+
+final class MemoryReader: @unchecked Sendable {
+    func read() -> MemoryReading? {
+        var stats = vm_statistics64()
+        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.size / MemoryLayout<integer_t>.size)
+        let status = withUnsafeMutablePointer(to: &stats) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+            }
+        }
+        guard status == KERN_SUCCESS else { return nil }
+        let page = UInt64(getpagesize())
+        let appMemory = UInt64(stats.internal_page_count) &- UInt64(min(stats.purgeable_count, stats.internal_page_count))
+        let used = (appMemory + UInt64(stats.wire_count) + UInt64(stats.compressor_page_count)) * page
+        var swapUsage = xsw_usage()
+        var swapSize = MemoryLayout<xsw_usage>.size
+        sysctlbyname("vm.swapusage", &swapUsage, &swapSize, nil, 0)
+        var level: Int32 = 1
+        var levelSize = MemoryLayout<Int32>.size
+        sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &levelSize, nil, 0)
+        return MemoryReading(
+            total: ProcessInfo.processInfo.physicalMemory, used: used,
+            compressed: UInt64(stats.compressor_page_count) * page, cached: UInt64(stats.external_page_count) * page,
+            swap: swapUsage.xsu_used, pressure: Int(level))
     }
 }
