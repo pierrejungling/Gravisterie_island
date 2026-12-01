@@ -22,7 +22,7 @@ struct ClipboardView: View {
     // ponytail: the bento grid isn't lazy, so it lays out a page at a time rather than all 200.
     @State private var shown = Self.page
     @State private var filter = ClipFilter.all
-    /// What was just copied, shown as such for a moment: a card's id and the button used, or a path.
+    /// What was just copied, shown as such for a moment: a card's id, or one file's path.
     @State private var copied: String?
     /// File groups whose list is unfolded.
     @State private var unfolded: Set<ClipItem.ID> = []
@@ -244,11 +244,9 @@ struct ClipboardView: View {
     /// what it holds, up to a limit; a color given to a card fills it.
     private func card(_ item: ClipItem, number: Int?) -> some View {
         let ticked = selected.contains(item.id)
-        let shape = RoundedRectangle(
-            cornerRadius: theme.controls?.radius.map { CGFloat($0) } ?? 12, style: .continuous)
-        let rounded = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let radius =
+            theme.surface.pattern?.kind == .topo ? 10 : theme.controls?.radius.map { CGFloat($0) } ?? 12
         let tint = item.color.flatMap(ClipColor.init(rawValue:))?.color(dark: theme.appearance == .dark)
-        let card = theme.surface.pattern?.kind == .topo ? AnyShape(rounded) : AnyShape(shape)
         return VStack(alignment: .leading, spacing: 8) {
             Button {
                 if !selecting {
@@ -264,10 +262,6 @@ struct ClipboardView: View {
                     cardHeader(item, ticked: ticked, number: number)
                     content(item)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
-                    Text(detail(item))
-                        .themeFont(.body, .caption2)
-                        .foregroundStyle(.themeInk.opacity(0.55))
-                        .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .contentShape(Rectangle())
@@ -281,15 +275,7 @@ struct ClipboardView: View {
         }
         .padding(9)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background {
-            if let tint { card.fill(tint) } else { card.fill(.themeInk.opacity(ticked || done(item) ? 0.12 : 0.06)) }
-        }
-        .overlay {
-            card.stroke(
-                ticked ? theme.color(.accent) : done(item) ? theme.color(.accent).opacity(0.7) : theme.color(.ink).opacity(0.08),
-                lineWidth: ticked ? 2 : 1)
-        }
-        .animation(.easeOut(duration: 0.18), value: done(item))
+        .copySurface(done: done(item), radius: radius, tint: tint, ticked: ticked)
         // Dragged out of the notch, a card drops what it holds into another app.
         .onDrag { dragged(item) }
         .contextMenu {
@@ -378,29 +364,23 @@ struct ClipboardView: View {
     /// Copies without closing the notch, and says so on the card, as the shelf's links do.
     private func copy(_ item: ClipItem, as form: PickForm = .automatic) {
         clipboard.pick(item, as: form, keepingPlace: true)
-        // The button that shows the tick: the one asked for, else the one the click stands for.
-        let used: PickForm =
-            form != .automatic ? form : item.imageFilePath == nil ? .automatic : clipboard.imageFileChoice == .image ? .image : .file
-        flash("\(item.id)/\(item.kind == .files && item.imageFilePath == nil ? .file : used)")
+        flash("\(item.id)")
     }
 
     private func flash(_ key: String) {
         copied = key
         Task {
-            try? await Task.sleep(for: .seconds(1.4))
+            try? await Task.sleep(for: copiedDuration)
             if copied == key { copied = nil }
         }
     }
 
-    private func done(_ item: ClipItem) -> Bool { copied?.hasPrefix("\(item.id)/") == true }
+    private func done(_ item: ClipItem) -> Bool { copied == "\(item.id)" }
 
     private func copyButton(
         _ item: ClipItem, _ symbol: String, _ title: String, as form: PickForm = .automatic, prominent: Bool = false
     ) -> some View {
-        let ticked = copied == "\(item.id)/\(form)"
-        return action(ticked ? "checkmark" : symbol, ticked ? "Copié" : title, prominent: prominent) {
-            copy(item, as: form)
-        }
+        action(symbol, title, prominent: prominent) { copy(item, as: form) }
     }
 
     /// The group's files, each to copy or show on its own.
@@ -449,11 +429,21 @@ struct ClipboardView: View {
         }
     }
 
-    /// The card's kind and age, and its star, or while selecting, its tick.
+    /// The card's tile, kind and age, laid out like a link on the shelf, and its star, or while
+    /// selecting, its tick.
     private func cardHeader(_ item: ClipItem, ticked: Bool, number: Int?) -> some View {
-        HStack(spacing: 5) {
-            ThemeSymbol(symbol(item)).themeFont(.body, size: 11).opacity(0.7)
-            Text(kind(item)).themeFont(.body, size: 11, weight: .semibold)
+        let copied = done(item)
+        return HStack(spacing: 9) {
+            CopyTile(
+                icon: item.kind == .link ? LinkPreviews.shared.preview(of: item.text)?.icon : nil,
+                symbol: symbol(item), done: copied)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title(item)).themeFont(.body, size: 12, weight: .semibold).lineLimit(1)
+                Text(copied ? "Copié" : detail(item))
+                    .themeFont(.body, size: 10)
+                    .foregroundStyle(copied ? ThemeStyle.themeAccent : .themeSecondary)
+                    .lineLimit(1)
+            }
             Spacer(minLength: 0)
             if let number {
                 Text("⌘\(number)").themeFont(.mono, size: 9.5).foregroundStyle(.themeInk.opacity(0.4))
@@ -517,15 +507,6 @@ struct ClipboardView: View {
                 if let picture = preview?.picture {
                     LinkPicture(picture: picture, height: 96)
                 }
-                HStack(spacing: 6) {
-                    if let icon = preview?.icon {
-                        Image(nsImage: icon).resizable().frame(width: 16, height: 16)
-                            .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-                    }
-                    Text(URL(string: item.text)?.host() ?? item.text)
-                        .themeFont(.body, .callout, weight: .semibold)
-                        .lineLimit(2)
-                }
                 Text(item.text)
                     .themeFont(.body, .caption2)
                     .foregroundStyle(.themeInk.opacity(0.6))
@@ -561,6 +542,12 @@ struct ClipboardView: View {
         case .link: "Lien"
         case .text: Self.hexColor(item.text) == nil ? "Texte" : "Couleur"
         }
+    }
+
+    /// A link goes by its site; anything else by its kind.
+    private func title(_ item: ClipItem) -> String {
+        guard item.kind == .link, let host = URL(string: item.text)?.host() else { return kind(item) }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
     private func symbol(_ item: ClipItem) -> String {

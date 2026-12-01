@@ -106,7 +106,6 @@ struct LinksView: View {
 
     private func row(_ link: ShelfLink) -> some View {
         let done = copied == link.id.uuidString
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return HStack(spacing: 4) {
             Button {
                 store.copy(link)
@@ -140,13 +139,7 @@ struct LinksView: View {
         .padding(.leading, 9)
         .padding(.trailing, 5)
         .frame(height: 52)
-        .background { shape.fill(.themeInk.opacity(done ? 0.12 : 0.06)) }
-        .overlay {
-            if done { shape.strokeBorder(theme.color(.accent).opacity(0.7), lineWidth: 1) } else {
-                shape.strokeBorder(.themeInk.opacity(0.08), lineWidth: 1)
-            }
-        }
-        .animation(.easeOut(duration: 0.18), value: done)
+        .copySurface(done: done)
         .onDrag { NSItemProvider(object: (URL(string: link.url) ?? URL(filePath: "/")) as NSURL) }
         .contextMenu {
             Button("Copier") { store.copy(link) }
@@ -157,39 +150,9 @@ struct LinksView: View {
         }
     }
 
-    /// The site's picture, else its icon, else a symbol for the kind of site; a tick once copied.
     private func thumbnail(_ link: ShelfLink, done: Bool) -> some View {
         let preview = LinkPreviews.shared.preview(of: link.url, saved: true)
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-        return ZStack {
-            shape.fill(.themeInk.opacity(0.07))
-            if let picture = preview?.picture {
-                Image(nsImage: picture).resizable().aspectRatio(contentMode: .fill)
-            } else if let icon = preview?.icon {
-                Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit).frame(width: 22, height: 22)
-            } else {
-                Image(systemName: Self.symbol(link.url))
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.themeAccent)
-            }
-            if done {
-                shape.fill(theme.color(.accent).opacity(0.9))
-                Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
-                    .transition(.scale(scale: 0.8).combined(with: .opacity))
-            }
-        }
-        .frame(width: 38, height: 38)
-        .clipShape(shape)
-        // The site's own icon on the corner of its picture, to tell two pages apart from two sites.
-        .overlay(alignment: .bottomTrailing) {
-            if preview?.picture != nil, let icon = preview?.icon, !done {
-                Image(nsImage: icon).resizable().frame(width: 14, height: 14)
-                    .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-                    .shadow(color: .black.opacity(0.35), radius: 1)
-                    .offset(x: 3, y: 3)
-            }
-        }
-        .animation(.spring(duration: 0.25, bounce: 0.25), value: done)
+        return CopyTile(picture: preview?.picture, icon: preview?.icon, symbol: Self.symbol(link.url), done: done)
     }
 
     private var editor: some View {
@@ -276,7 +239,7 @@ struct LinksView: View {
     private func flash(_ key: String) {
         copied = key
         Task {
-            try? await Task.sleep(for: .seconds(1.4))
+            try? await Task.sleep(for: copiedDuration)
             if copied == key { copied = nil }
         }
     }
