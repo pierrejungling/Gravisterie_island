@@ -4,10 +4,25 @@ import SwiftUI
 
 /// La Gravisterie's header: soft groups, a quiet chip behind the chosen tab, its glyph in the accent.
 enum SoftHeader {
-    static let groupRadius: CGFloat = 9
+    static let groupRadius: CGFloat = 12
     static let groupInset: CGFloat = 4
+    /// The groups' height, and the chips' inside them.
+    static let height: CGFloat = 40
+    static let tabHeight: CGFloat = 40
+    static let buttonWidth: CGFloat = 38
+    static let buttonIcon: CGFloat = 19
+    static let largestIcon: CGFloat = 21
+    static let smallestIcon: CGFloat = 13
+    static let labelSize: CGFloat = 13
+    /// Below this width per closed tab, the open one drops its name.
+    static let crowded: CGFloat = 26
+
+    /// The tabs' glyph: as large as each tab's share of the row allows.
+    static func icon(forTab width: CGFloat) -> CGFloat {
+        min(max((width - 9).rounded(.down), smallestIcon), largestIcon)
+    }
     /// Concentric with the group: its radius less the 2 pt the chip is inset by.
-    static let chipRadius: CGFloat = 7
+    static let chipRadius: CGFloat = 9
     static let unlit = 0.62
     /// Tabs are picked all day: the chip moves quickly and settles without a bounce.
     static let slide = Animation.spring(response: 0.26, dampingFraction: 0.9)

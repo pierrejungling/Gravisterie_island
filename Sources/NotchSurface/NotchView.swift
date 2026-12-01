@@ -316,7 +316,7 @@ struct NotchView: View {
         let inset = surface.border?.width ?? 0
         let side = (metrics.notch == nil ? 0 : theme.radii.notchTop) + inset
         let top =
-            surface.band == nil ? (metrics.notch?.height ?? 0) + inset : contentPadding.top + Self.headerHeight + 4
+            surface.band == nil ? (metrics.notch?.height ?? 0) + inset : contentPadding.top + (keepsFrost ? SoftHeader.height : Self.headerHeight) + 4
         let shape = RoundedRectangle(cornerRadius: max(theme.radii.notchBottom - inset, 4), style: .continuous)
         return shape.fill(surface.color.color)
             .overlay {
@@ -437,7 +437,8 @@ struct NotchView: View {
                 }
                 .background(GlassPlatter(shape: Circle()))
                 .padding(.leading, Self.appsGap)
-                Spacer(minLength: 0)
+                // The soft row takes the whole width itself.
+                if !keepsFrost || editor != nil { Spacer(minLength: 0) }
                 if editor != nil {
                     DoneButton(action: finishEditing)
                 } else {
@@ -448,6 +449,7 @@ struct NotchView: View {
                         headerButton(.settings, label: "Réglages") { content.openSettings() }
                     }
                     .background(GlassPlatter(shape: Capsule()))
+                    .padding(.leading, keepsFrost ? Self.appsGap : 0)
                 }
             }
             .reportsFrame(to: editor, \.headerFrame)
@@ -533,6 +535,19 @@ struct NotchView: View {
         return width.rounded(.up) <= room
     }
 
+    /// What each closed tab gets of La Gravisterie's row: the panel less its margins, the buttons
+    /// beside the tabs, and the open tab with its name.
+    private func softTabShare(tabs: [FeatureID], selected: FeatureID, labelled: Bool) -> CGFloat {
+        let font = theme.nsFont(.body, size: SoftHeader.labelSize, weight: .semibold)
+        let label = (selected.title as NSString).size(withAttributes: [.font: font]).width
+        let open = drawer || !labelled ? 0 : label + SoftHeader.buttonIcon + 7 + 24
+        let room =
+            preferences.expandedSize.width - contentPadding.leading - contentPadding.trailing - Self.appsGap
+            - 3 * SoftHeader.buttonWidth - 2 * SoftHeader.groupInset - 3 * Self.tabSpacing - open
+        let closed = max(tabs.count - (drawer || !labelled ? 0 : 1), 1)
+        return (room - CGFloat(closed - 1) * Self.tabSpacing) / CGFloat(closed)
+    }
+
     /// The widest tab that still fits `count` tabs into `room`, up to 32 pt. Tabs keep that width at
     /// every size, and each tab added makes them a little narrower instead of crowding the row.
     static func tabWidth(count: Int, room: CGFloat) -> CGFloat {
@@ -598,6 +613,10 @@ struct NotchView: View {
         let soft = keepsFrost
         let inverted = theme.selectsOnAccent && !soft  // the open tab's text on the accent
         let named = theme.tabLabels == .text && namesFit(names)
+        // La Gravisterie's row fills the panel: the open tab shows its name, the others share the rest.
+        // On a narrow panel the name goes, so the other glyphs keep a usable size.
+        let labelled = soft && softTabShare(tabs: tabs, selected: selected, labelled: true) >= SoftHeader.crowded
+        let share = soft ? softTabShare(tabs: tabs, selected: selected, labelled: labelled) : 0
         return HStack(spacing: Self.tabSpacing) {
             ForEach(Array(zip(tabs, names)), id: \.0) { tab, name in
                 let lit = tab == selected && !drawer
@@ -611,7 +630,22 @@ struct NotchView: View {
                     // One size and one outline for every tab, as Apple's tab bars keep them: the open
                     // tab stands out by its pill and brightness, never by a bigger or filled glyph.
                     Group {
-                        if named {
+                        if soft {
+                            if lit, labelled {
+                                HStack(spacing: 7) {
+                                    ThemeIcon(tab, size: SoftHeader.buttonIcon)
+                                    Text(tab.title)
+                                        .themeFont(.body, size: SoftHeader.labelSize, weight: .semibold)
+                                        .lineLimit(1)
+                                        .foregroundStyle(.themeInk)
+                                }
+                                .padding(.horizontal, 12)
+                                .fixedSize()
+                            } else {
+                                ThemeIcon(tab, size: SoftHeader.icon(forTab: share))
+                                    .frame(minWidth: 0, maxWidth: .infinity)
+                            }
+                        } else if named {
                             Text(name)
                                 .themeFont(.body, size: Self.tabTextSize, weight: inverted && lit ? .bold : .medium)
                                 .padding(.horizontal, Self.tabTextPadding)
@@ -625,7 +659,7 @@ struct NotchView: View {
                             : inverted && lit
                                 ? .themeOnAccent : .themeInk.opacity(lit ? 1 : soft ? SoftHeader.unlit : Self.unlit)
                     )
-                    .frame(height: 26)
+                    .frame(height: soft ? SoftHeader.tabHeight : 26)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(HeaderButtonStyle(enabled: soft, lit: lit))
@@ -642,7 +676,7 @@ struct NotchView: View {
                 if soft { SoftChip() } else { SelectionMark() }
             }
                 .opacity(drawer ? 0 : 1)
-                .padding(2)
+                .padding(soft ? 3 : 2)
                 .matchedGeometryEffect(id: selected, in: selection, isSource: false)
                 .keyframeAnimator(initialValue: CGSize(width: 1, height: 1), trigger: selected) { capsule, scale in
                     capsule.scaleEffect(scale)
@@ -696,12 +730,14 @@ struct NotchView: View {
     ) -> some View {
         let soft = keepsFrost
         return Button(action: action) {
-            ThemeIcon(icon)
-                .frame(width: Self.headerButtonWidth, height: 26)
+            ThemeIcon(icon, size: soft ? SoftHeader.buttonIcon : ThemeIcon.size)
+                .frame(
+                    width: soft ? SoftHeader.buttonWidth : Self.headerButtonWidth,
+                    height: soft ? SoftHeader.height : 26)
                 .contentShape(Rectangle())
         }
         .buttonStyle(HeaderButtonStyle(enabled: soft, lit: lit))
-        .background { if soft, lit { SoftChip().padding(2) } }
+        .background { if soft, lit { SoftChip().padding(3) } }
         .foregroundStyle(
             soft && lit ? ThemeStyle.themeAccent : .themeInk.opacity(lit ? 1 : soft ? SoftHeader.unlit : Self.unlit))
         .help(label)
