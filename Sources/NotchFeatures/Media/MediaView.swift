@@ -18,6 +18,8 @@ struct MediaView: View {
     @State private var scrub: Double?
     @State private var backTaps = 0
     @State private var forwardTaps = 0
+    /// With several things to play, the list shows first; this asks for the full player instead.
+    @State private var wantsPlayer = false
     /// What shows in place of the player, when one is open.
     @State private var panel: Panel?
 
@@ -30,7 +32,9 @@ struct MediaView: View {
     private var waveformTint: Color { theme.color(theme.waveform.fill, artwork: media.accent?.color) }
 
     var body: some View {
-        if let now = media.nowPlaying {
+        if media.sessions.count > 1, !wantsPlayer {
+            SessionsView(media: media) { wantsPlayer = true }
+        } else if let now = media.nowPlaying {
             Group {
                 if let panel = shownPanel {
                     panelView(panel, now).transition(.opacity)
@@ -40,6 +44,17 @@ struct MediaView: View {
             }
             .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: shownPanel)
             .background { glow }
+            .overlay(alignment: .topTrailing) {
+                if media.sessions.count > 1 {
+                    Button("\(media.sessions.count) lectures") { wantsPlayer = false }
+                        .buttonStyle(.plain)
+                        .themeFont(.body, size: 11, weight: .semibold)
+                        .padding(.horizontal, 8)
+                        .frame(height: 22)
+                        .themePlatter(0.12, in: Capsule())
+                        .padding(.trailing, 84)  // beside the player's own corner buttons
+                }
+            }
             .onChange(of: now.title) {
                 if shownPanel == .list { media.loadList() }  // what's next moves on with the track
             }

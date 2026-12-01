@@ -60,6 +60,8 @@ targets:
       # Now-playing helper script, run by /usr/bin/perl (see THIRD_PARTY_NOTICES.md).
       - path: ThirdParty/mediaremote-adapter/bin/mediaremote-adapter.pl
         buildPhase: resources
+      - path: Helpers/NowPlayingSessions/now-playing-sessions.pl
+        buildPhase: resources
       # The licenses of the code this edition ships, which they ask to travel with it.
       - path: THIRD_PARTY_NOTICES.md
         buildPhase: resources
@@ -80,6 +82,10 @@ targets:
         product: NotchMixer
       # Embedded, never linked: the framework is loaded by the perl helper process, not by OpenNotch.
       - target: MediaRemoteAdapter
+        embed: true
+        link: false
+      # Lists every app with something to play; loaded by perl, like the adapter.
+      - target: NowPlayingSessions
         embed: true
         link: false
     settings:
@@ -116,6 +122,31 @@ targets:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) APP_STORE
         INFOPLIST_FILE: App/AppStore/Info.plist
         CODE_SIGN_ENTITLEMENTS: App/AppStore/OpenNotch.entitlements
+
+  NowPlayingSessions:
+    type: framework
+    platform: macOS
+    sources:
+      - path: Helpers/NowPlayingSessions
+        excludes: ["*.pl"]
+    dependencies:
+      - sdk: Foundation.framework
+      - sdk: ImageIO.framework
+      - sdk: CoreGraphics.framework
+    settings:
+      base:
+        PRODUCT_NAME: NowPlayingSessions
+        PRODUCT_BUNDLE_IDENTIFIER: be.gravisterie.island.sessions
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: 1
+        GENERATE_INFOPLIST_FILE: YES
+        CLANG_ENABLE_OBJC_ARC: YES
+        GCC_SYMBOLS_PRIVATE_EXTERN: NO
+        DEFINES_MODULE: NO
+        SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
 
   # mediaremote-adapter (BSD-3-Clause, git submodule pinned to v0.7.7), built the way its
   # CMakeLists.txt does: Objective-C with ARC and default symbol visibility so perl can call it.

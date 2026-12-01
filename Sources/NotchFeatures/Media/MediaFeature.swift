@@ -38,10 +38,15 @@ public final class MediaFeature: NotchFeature {
             phase == .stopped ? stop() : start()
             updateAudio()
             if phase == .foreground { refreshScripted() }
+            watchSessions()
             updateOngoing()
         }
     }
     public private(set) var nowPlaying: NowPlaying?
+    /// Every app with something to play, read while the tab is on screen.
+    public private(set) var sessions: [MediaSession] = []
+    @ObservationIgnored private var sessionsHelper = SessionsHelper.bundled(in: .main)
+    @ObservationIgnored private var sessionsWatch: Task<Void, Never>?
     public private(set) var artwork: NSImage?
     /// The cover's color, lifted to read on black; tints the seek wave, waveform, and glow.
     public private(set) var accent: RGB?
@@ -440,6 +445,64 @@ public final class MediaFeature: NotchFeature {
                     self.refreshScripted()  // the position, shuffle, and repeat, when allowed
                 }
             }
+        }
+    }
+
+    // MARK: Sessions
+
+    /// Reads the list every two seconds while the tab shows, and not at all otherwise.
+    private func watchSessions() {
+        sessionsWatch?.cancel()
+        sessionsWatch = nil
+        guard phase == .foreground, let helper = sessionsHelper else { return }
+        sessionsWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                let read = await helper.read()
+                guard !Task.isCancelled else { return }
+                if let self, let read { sessions = marked(read) }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    /// The active session is the one the adapter reports, since its commands go there: same app and
+    /// same title. The helper's own answer isn't reliable.
+    private func marked(_ read: [MediaSession]) -> [MediaSession] {
+        MediaSession.marking(read, active: source == .adapter ? nowPlaying : nil)
+    }
+
+    func open(_ session: MediaSession) {
+        guard let url = session.appURL else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    func playPause(_ session: MediaSession) {
+        act(on: session, system: .togglePlayPause) { $0.playPause() }
+    }
+
+    /// The next track in Music and Spotify; 15 seconds on elsewhere.
+    func skip(_ session: MediaSession) {
+        let music = ScriptedPlayer(bundleID: session.app) != nil
+        act(on: session, system: music ? .nextTrack : .skipForward) { $0.next() }
+    }
+
+    private func act(
+        on session: MediaSession, system: MediaCommand, script: @escaping @MainActor (ScriptedPlayer) -> Void
+    ) {
+        Task { [weak self] in
+            // The active session can change between two readings, and a system command would then
+            // work another app: look again first.
+            guard let self, let fresh = await sessionsHelper?.read() else { return }
+            sessions = marked(fresh)
+            guard let now = sessions.first(where: { $0.id == session.id }) else { return }
+            switch now.control {
+            case .system: send(system)
+            case .script(let player):
+                if await player.permission(ask: true) == .granted { script(player) }
+            case .openOnly: open(now)
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+            watchSessions()
         }
     }
 

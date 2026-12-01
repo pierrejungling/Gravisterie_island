@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+import AppKit
+import Foundation
+
+/// One app with something to play, as the system lists them.
+public struct MediaSession: Decodable, Identifiable, Hashable, Sendable {
+    /// The playing process, which for a browser is a helper of `app`.
+    public var id: String
+    /// The app's bundle identifier.
+    public var app: String
+    public var name: String
+    public var title: String
+    public var artist: String
+    public var playing: Bool
+    /// The one the system's media keys, and the adapter's commands, work.
+    public var active: Bool
+    /// A small PNG, empty without a cover.
+    public var artwork: String
+
+    var cover: NSImage? { Data(base64Encoded: artwork).flatMap(NSImage.init(data:)) }
+
+    var appURL: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) }
+
+    /// What can be done with it from here. macOS routes commands to the active session only; Music and
+    /// Spotify can also be scripted. Anything else is worked in its own app.
+    enum Control: Equatable {
+        case system, script(ScriptedPlayer), openOnly
+    }
+
+    var control: Control {
+        if active { return .system }
+        if let player = ScriptedPlayer(bundleID: app) { return .script(player) }
+        return .openOnly
+    }
+
+    static func marking(_ sessions: [MediaSession], active: NowPlaying?) -> [MediaSession] {
+        sessions.map { session in
+            var session = session
+            session.active = session.app == active?.appBundleID && session.title == active?.title
+            return session
+        }
+        .sorted(by: order)
+    }
+
+    /// Playing first, then the active one, then by name: a steady order while nothing changes.
+    static func order(_ lhs: MediaSession, _ rhs: MediaSession) -> Bool {
+        if lhs.playing != rhs.playing { return lhs.playing }
+        if lhs.active != rhs.active { return lhs.active }
+        return (lhs.name, lhs.id) < (rhs.name, rhs.id)
+    }
+}
+
+/// Runs the bundled NowPlayingSessions helper once. It only reads.
+struct SessionsHelper: Sendable {
+    let script: URL
+    let framework: URL
+
+    static func bundled(in bundle: Bundle) -> SessionsHelper? {
+        guard let script = bundle.url(forResource: "now-playing-sessions", withExtension: "pl"),
+            let framework = bundle.privateFrameworksURL?.appending(path: "NowPlayingSessions.framework"),
+            FileManager.default.fileExists(atPath: framework.path)
+        else { return nil }
+        return SessionsHelper(script: script, framework: framework)
+    }
+
+    func read() async -> [MediaSession]? {
+        await Task.detached(priority: .userInitiated) { () -> [MediaSession]? in
+            let process = Process()
+            process.executableURL = URL(filePath: MediaAdapter.perl)
+            process.arguments = [script.path, framework.path]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            do { try process.run() } catch { return nil }
+            // A helper that hangs is stopped; every question inside it gives up after a second.
+            let watchdog = DispatchWorkItem { if process.isRunning { process.terminate() } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 8, execute: watchdog)
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            watchdog.cancel()
+            return Self.parse(data)
+        }.value
+    }
+
+    static func parse(_ data: Data) -> [MediaSession]? {
+        (try? JSONDecoder().decode([MediaSession].self, from: data))?.sorted(by: MediaSession.order)
+    }
+}
