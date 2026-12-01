@@ -104,8 +104,15 @@ struct MediaView: View {
                 // never dropped.
                 ViewThatFits(in: .vertical) {
                     // The largest notch: a big cover, a big track, a tall waveform.
-                    player(now, artwork: 240, waveform: true)
-                    player(now, artwork: 170, waveform: true)
+                    // Many steps, so whatever else the tab holds (the volume row, the list of players)
+                    // leaves the cover as large as the height allows.
+                    player(now, artwork: 260, waveform: true)
+                    player(now, artwork: 236, waveform: true)
+                    player(now, artwork: 212, waveform: true)
+                    player(now, artwork: 188, waveform: true)
+                    player(now, artwork: 164, waveform: true)
+                    player(now, artwork: 140, waveform: true)
+                    player(now, artwork: 124, waveform: true)
                     player(now, artwork: 108, waveform: true)
                     player(now, artwork: 84, waveform: false)
                     player(now, artwork: 64, waveform: false)
