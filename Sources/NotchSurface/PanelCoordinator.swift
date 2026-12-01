@@ -124,7 +124,7 @@ public final class PanelCoordinator {
         } else {
             ongoing.removeAll { $0.feature == feature }
             // A print lasts hours: it stays under everything, what's playing included.
-            let underneath: Set<FeatureID> = [.network, .media]
+            let underneath: Set<FeatureID> = [.network, .media, .agents]
             if let activity {
                 let floor = ongoing.first?.feature == .printer ? 1 : 0
                 let place = feature == .printer ? 0 : underneath.contains(feature) ? floor : ongoing.count

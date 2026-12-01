@@ -129,6 +129,13 @@ public final class AgentsFeature: NotchFeature {
     public var announcesDone: Bool {
         didSet { defaults.set(announcesDone, forKey: Self.announceKey) }
     }
+    /// Per-feature setting: the small pill while an agent works.
+    public var showsWorking: Bool {
+        didSet {
+            defaults.set(showsWorking, forKey: Self.workingKey)
+            if watcher != nil { refreshPill() }
+        }
+    }
     /// Raised when an agent finishes.
     @ObservationIgnored public var onActivity: ((Activity) -> Void)?
     /// Agents waiting for approval, for the closed notch; nil when none is.
@@ -136,9 +143,19 @@ public final class AgentsFeature: NotchFeature {
 
     let hooks: AgentHooks
     private static let announceKey = "agents.announcesDone"
+    private static let workingKey = "agents.showsWorking"
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var watcher: DispatchSourceFileSystemObject?
     @ObservationIgnored private var shownWaiting: Activity?
+    /// Sessions that finished and haven't been looked at, with when their notice runs out.
+    @ObservationIgnored private var unseen: [String: Date] = [:]
+    @ObservationIgnored private var expiry: Task<Void, Never>?
+    @ObservationIgnored private var activation: NSObjectProtocol?
+    /// How long "Terminé" waits to be seen, and how long it shows when its app is already in front.
+    static let doneStays: TimeInterval = 600
+    static let doneInFront: TimeInterval = 20
+    /// A session silent this long while "working" was likely interrupted: its hooks say nothing then.
+    static let workingGoesQuiet: TimeInterval = 2 * 3600
 
     public convenience init(defaults: UserDefaults = .standard) {
         self.init(hooks: AgentHooks(), defaults: defaults)
@@ -148,6 +165,7 @@ public final class AgentsFeature: NotchFeature {
         self.hooks = hooks
         self.defaults = defaults
         announcesDone = defaults.object(forKey: Self.announceKey) as? Bool ?? true
+        showsWorking = defaults.object(forKey: Self.workingKey) as? Bool ?? true
     }
 
     public var view: some View { AgentsView(agents: self) }
@@ -212,10 +230,24 @@ public final class AgentsFeature: NotchFeature {
             watcher = nil
             sessions = []
             events = []
+            unseen = [:]
+            expiry?.cancel()
+            if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
+            activation = nil
             showWaiting(nil)
             return
         }
         if watcher == nil { watch() }
+        if activation == nil {
+            // Going to an agent's app is seeing what it finished.
+            activation = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+            ) { [weak self] note in
+                let app = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?
+                    .bundleIdentifier
+                MainActor.assumeIsolated { self?.saw(app) }
+            }
+        }
         reload(announcing: false)
     }
 
@@ -257,20 +289,45 @@ public final class AgentsFeature: NotchFeature {
         let before = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
         sessions = found
         record(found, since: before, now: now)
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        unseen = unseen.filter { id, _ in found.contains { $0.id == id && $0.state == .done } }
         if announcing, announcesDone {
             // Only a session seen working finishes; one found already done is old news.
-            let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
             for session in found where session.state == .done {
-                guard let previous = before[session.id]?.state, previous != .done, session.app != front else {
-                    continue
-                }
+                guard let previous = before[session.id]?.state, previous != .done else { continue }
+                unseen[session.id] = now.addingTimeInterval(
+                    session.app == front ? Self.doneInFront : Self.doneStays)
+                guard session.app != front else { continue }
                 onActivity?(
                     Activity(
-                        feature: .agents, symbol: "checkmark.circle.fill", title: session.project,
-                        duration: .seconds(3)))
+                        feature: .agents, symbol: "checkmark", title: session.project, duration: .seconds(4),
+                        caption: "Terminé"))
             }
         }
-        showWaiting(Self.waiting(in: found))
+        refreshPill(now: now)
+    }
+
+    /// The user brought `app` forward.
+    func saw(_ app: String?) {
+        let seen = sessions.filter { $0.app == app }.map(\.id)
+        guard seen.contains(where: { unseen[$0] != nil }) else { return }
+        for id in seen { unseen[id] = nil }
+        refreshPill()
+    }
+
+    /// Shows what matters most right now, and comes back when a "Terminé" runs out.
+    private func refreshPill(now: Date = .now) {
+        unseen = unseen.filter { $0.value > now }
+        showWaiting(
+            Self.status(
+                in: sessions, unseen: Set(unseen.keys), showsWorking: showsWorking, now: now))
+        expiry?.cancel()
+        guard let next = unseen.values.min() else { return }
+        expiry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSince(now))))
+            guard !Task.isCancelled else { return }
+            self?.refreshPill()
+        }
     }
 
     /// Adds each session the hook wrote since the last look to the timeline, at the time it wrote;
@@ -306,7 +363,27 @@ public final class AgentsFeature: NotchFeature {
         let waiting = sessions.filter { $0.state == .waiting }
         guard let first = waiting.first else { return nil }
         let title = waiting.count == 1 ? first.project : "\(waiting.count) waiting"
-        return Activity(feature: .agents, symbol: "hand.raised.fill", title: title, duration: .zero)
+        return Activity(
+            feature: .agents, symbol: "hand.raised.fill", title: title, duration: .zero,
+            caption: waiting.count == 1 ? "Action requise" : "\(waiting.count) actions requises")
+    }
+
+    /// What the closed notch keeps showing: a question first, then a result not yet seen, then
+    /// work under way; with none of those, nothing.
+    static func status(in sessions: [AgentSession], unseen: Set<String>, showsWorking: Bool, now: Date)
+        -> Activity?
+    {
+        if let waiting = waiting(in: sessions) { return waiting }
+        if let done = sessions.first(where: { unseen.contains($0.id) }) {
+            return Activity(
+                feature: .agents, symbol: "checkmark", title: done.project, duration: .zero, caption: "Terminé")
+        }
+        guard showsWorking,
+            let working = sessions.first(where: {
+                $0.state == .working && now.timeIntervalSince($0.updated) < workingGoesQuiet
+            })
+        else { return nil }
+        return Activity(feature: .agents, symbol: "ellipsis", title: working.project, duration: .zero)
     }
 
     private func showWaiting(_ activity: Activity?) {

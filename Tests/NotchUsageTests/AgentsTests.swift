@@ -76,7 +76,7 @@ struct AgentHooksTests {
         #expect(Set(events.keys) == ["UserPromptSubmit", "Notification", "PostToolUse", "Stop", "SessionEnd"])
         #expect(events["Stop"]?.count == 2, "theirs first, then ours")
         let notification = try #require(events["Notification"]?.first)
-        #expect(notification["matcher"] as? String == "permission_prompt|elicitation_dialog")
+        #expect(notification["matcher"] as? String == "permission_prompt|elicitation_dialog|agent_needs_input")
         let handler = try #require((notification["hooks"] as? [[String: Any]])?.first)
         #expect(handler["async"] as? Bool == true, "the agent never waits on it")
         #expect((handler["command"] as? String)?.hasSuffix("ilovenotch-agent-hook' claude waiting") == true)
@@ -132,7 +132,13 @@ struct AgentHookScriptTests {
 
         try sandbox.runHook("claude", "done", input: prompt)
         try sandbox.runHook("claude", "resumed", input: prompt)
-        #expect(sandbox.session("claude-abc-123")?.state == .done, "a tool call only resumes a waiting session")
+        #expect(sandbox.session("claude-abc-123")?.state == .done, "a late tool call leaves a finished turn alone")
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: -30)],
+            ofItemAtPath: sandbox.hooks.states.appending(path: "claude-abc-123").path)
+        try sandbox.runHook("claude", "resumed", input: prompt)
+        #expect(sandbox.session("claude-abc-123")?.state == .working, "an agent that went back to work by itself")
+        try sandbox.runHook("claude", "done", input: prompt)
         try sandbox.runHook("claude", "ended", input: prompt)
         #expect(sandbox.session("claude-abc-123") == nil)
     }
@@ -173,7 +179,9 @@ struct AgentsFeatureTests {
         try sandbox.record("claude-s2", "working", project: "/tmp/other", process: getpid())
         agents.reload(announcing: true)
         #expect(activities.map(\.title) == ["nook"], "it finished while its app wasn't in front")
-        #expect(ongoing.last == .some(nil), "nobody's waiting")
+        #expect(ongoing.last??.caption == "Terminé" && ongoing.last??.title == "nook", "nobody's waiting")
+        agents.saw(agents.sessions.first { $0.id == "claude-s1" }?.app)
+        #expect(ongoing.last??.caption != "Terminé", "going to its app is seeing it")
 
         agents.phase = .stopped
         #expect(!agents.isWatching && agents.sessions.isEmpty)
@@ -253,5 +261,25 @@ struct AgentsFeatureTests {
         #expect(session.app == "com.apple.Terminal", "a terminal that doesn't pass its bundle ID on")
         #expect(AgentSession(id: "cursor-1", contents: "done\n\n\n\n1\n", updated: .now) == nil, "not ours")
         #expect(AgentSession(id: "claude-1", contents: "sleeping\n\n\n\n1\n", updated: .now) == nil)
+    }
+}
+
+@MainActor
+struct AgentPillTests {
+    @Test func aQuestionOutranksAResultWhichOutranksWork() {
+        let now = Date()
+        func session(_ id: String, _ state: AgentSession.State, age: TimeInterval = 0) -> AgentSession {
+            AgentSession(id: id, tool: .claude, state: state, project: id, updated: now - age)
+        }
+        func show(_ sessions: [AgentSession], unseen: Set<String> = [], working: Bool = true) -> Activity? {
+            AgentsFeature.status(in: sessions, unseen: unseen, showsWorking: working, now: now)
+        }
+        let all = [session("q", .waiting), session("d", .done), session("w", .working)]
+        #expect(show(all, unseen: ["d"])?.symbol == "hand.raised.fill")
+        #expect(show(Array(all.dropFirst()), unseen: ["d"])?.caption == "Terminé")
+        #expect(show(Array(all.dropFirst()))?.symbol == "ellipsis")
+        #expect(show([session("d", .done)]) == nil, "nothing going on, nothing shown")
+        #expect(show([session("w", .working)], working: false) == nil)
+        #expect(show([session("w", .working, age: 3 * 3600)]) == nil)
     }
 }

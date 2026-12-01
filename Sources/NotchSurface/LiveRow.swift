@@ -43,6 +43,8 @@ struct LiveRow<Label: View>: View {
         Group {
             if NotchMetrics.isPrint(activity) {
                 PrinterPill(activity: activity)
+            } else if NotchMetrics.isAgent(activity) {
+                ClaudePill(activity: activity)
             } else if NotchMetrics.isMusic(activity) {
                 MusicPill(activity: activity)
             } else {
@@ -71,13 +73,14 @@ enum LiveRowLayout {
     static func width(of activity: Activity) -> CGFloat {
         if NotchMetrics.isPrint(activity) { return PrinterPill.width(of: activity) }
         if NotchMetrics.isMusic(activity) { return 104 }
+        if NotchMetrics.isAgent(activity) { return ClaudePill.width(of: activity) }
         return min(max(NotchMetrics.labelWidth(for: activity) + 22, 76), 240)
     }
 
     /// The same places every time, whatever came first: what's playing, the print, the timer, the
-    /// calendar, then the rest by name.
+    /// calendar, the agent, then the rest by name.
     static func ordered(_ activities: [Activity]) -> [Activity] {
-        let places: [FeatureID] = [.media, .printer, .timer, .calendar]
+        let places: [FeatureID] = [.media, .printer, .timer, .calendar, .agents]
         func rank(_ activity: Activity) -> (Int, String) {
             (activity.feature.flatMap(places.firstIndex(of:)) ?? places.count, activity.feature?.rawValue ?? "")
         }

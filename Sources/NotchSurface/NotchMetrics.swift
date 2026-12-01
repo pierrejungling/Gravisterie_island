@@ -25,6 +25,15 @@ struct NotchMetrics: Equatable {
     }
     /// A print, which a floating pill shows as the iPhone's Dynamic Island does.
     static func isPrint(_ activity: Activity) -> Bool { activity.feature == .printer && activity.level != nil }
+    /// A coding agent's status, which a floating pill keeps small.
+    static func isAgent(_ activity: Activity) -> Bool { activity.feature == .agents }
+
+    /// The width of an activity a floating pill draws in a shape of its own.
+    static func ownWidth(of activity: Activity) -> CGFloat? {
+        isPrint(activity)
+            ? PrinterPill.width(of: activity)
+            : isAgent(activity) ? ClaudePill.width(of: activity) : isMusic(activity) ? pillMusicWidth : nil
+    }
     static let pillMaxWidth: CGFloat = 400  // the most the pill grows around a live activity
     static let pillInset: CGFloat = 3  // gap above the floating pill
     static let hoverGrowth = CGSize(width: 12, height: 4)  // hover feedback
@@ -102,8 +111,8 @@ struct NotchMetrics: Equatable {
             compactSize
         case .hoverArmed:
             CGSize(width: housing.width + Self.hoverGrowth.width, height: housing.height + Self.hoverGrowth.height)
-        case .transient(let activity) where notch == nil && Self.isPrint(activity):
-            CGSize(width: PrinterPill.width(of: activity), height: housing.height)
+        case .transient(let activity) where notch == nil && (Self.isPrint(activity) || Self.isAgent(activity)):
+            CGSize(width: Self.ownWidth(of: activity) ?? 0, height: housing.height)
         case .transient(let activity) where activity.level != nil:
             // A level (volume, battery) keeps to the notch's width: one row under the camera housing,
             // or inside the pill.
@@ -142,10 +151,7 @@ struct NotchMetrics: Equatable {
         }
         let width =
             notch == nil
-            ? Self.isPrint(resting)
-                ? PrinterPill.width(of: resting)
-                : Self.isMusic(resting)
-                ? Self.pillMusicWidth : min(max(housing.width, Self.rowWidth(for: resting)), Self.pillMaxWidth)
+            ? Self.ownWidth(of: resting) ?? min(max(housing.width, Self.rowWidth(for: resting)), Self.pillMaxWidth)
             : housing.width + Self.tab(for: resting)
         return CGSize(width: width + growth.width, height: housing.height + growth.height)
     }

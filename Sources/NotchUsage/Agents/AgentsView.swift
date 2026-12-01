@@ -462,7 +462,8 @@ private struct AgentsSettings: View {
                 }
                 .disabled(!agents.available.contains(tool))
             }
-            Toggle("Show when an agent finishes in the background", isOn: $agents.announcesDone)
+            Toggle("Montrer quand un agent a terminé", isOn: $agents.announcesDone)
+            Toggle("Petite pastille pendant qu'un agent travaille", isOn: $agents.showsWorking)
             if let failure = agents.failure {
                 Text(failure).font(.caption).foregroundStyle(.red)
             }

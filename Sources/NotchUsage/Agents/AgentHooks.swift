@@ -38,7 +38,7 @@ public enum AgentTool: String, CaseIterable, Identifiable, Sendable {
     var events: [(event: String, matcher: String?, state: String)] {
         let waiting: (String, String?, String) =
             switch self {
-            case .claude: ("Notification", "permission_prompt|elicitation_dialog", "waiting")
+            case .claude: ("Notification", "permission_prompt|elicitation_dialog|agent_needs_input", "waiting")
             case .codex: ("PermissionRequest", nil, "waiting")
             }
         return [
@@ -234,7 +234,7 @@ public struct AgentHooks: Sendable {
         dir="$(dirname "$0")/Agents"
         if [ ! -d "$dir" ]; then cat >/dev/null; exit 0; fi
         # After every tool call: only worth reading while one of this tool's sessions is waiting.
-        if [ "$event" = resumed ] && ! grep -qsx waiting "$dir/$tool"-*; then cat >/dev/null; exit 0; fi
+        if [ "$event" = resumed ] && ! grep -qsxE 'waiting|done' "$dir/$tool"-*; then cat >/dev/null; exit 0; fi
         input=$(cat)
         field() { printf '%s' "$input" | /usr/bin/plutil -extract "$1" raw -o - - 2>/dev/null | tr '\n\r' '  '; }
         session=$(field session_id | tr -cd 'A-Za-z0-9._-')
@@ -242,7 +242,15 @@ public struct AgentHooks: Sendable {
         file="$dir/$tool-$session"
         case $event in
         ended) rm -f "$file"; exit 0 ;;
-        resumed) [ "$(head -n 1 "$file" 2>/dev/null)" = waiting ] || exit 0; state=working ;;
+        resumed)
+            # A tool call answers a question; and one well after "done" means the agent went back to
+            # work by itself (a late one from the same turn comes within seconds).
+            case $(head -n 1 "$file" 2>/dev/null) in
+            waiting) ;;
+            done) [ $(($(date +%s) - $(stat -f %m "$file"))) -ge 4 ] || exit 0 ;;
+            *) exit 0 ;;
+            esac
+            state=working ;;
         working | waiting | done) state=$event ;;
         *) exit 0 ;;
         esac

@@ -18,6 +18,7 @@ Basé sur [ILoveNotch](https://github.com/niyamvora/ILoveNotch) 2.0.0 de Niyam V
 - Presse-papiers : plusieurs fichiers en mini-dossier (tout recopier, ou un par un), image ou fichier pour une image copiée, « Ouvrir » pour un lien, « Afficher dans le Finder », filtres, ⌘1 à ⌘9, collage direct (⌥-clic, accès Accessibilité) et glisser vers une autre app. Plusieurs de ces fonctions s'inspirent de Maccy ; aucun code n'en est repris.
 - Étagère : un côté « Liens » à côté des fichiers (nom, groupe, adresse) : un clic copie, « Tout copier » pour un groupe, ouvrir, modifier, glisser. Gardés sur le Mac seulement, hors du dépôt.
 - Plusieurs live activities côte à côte dans la pilule (écrans sans encoche) : elle s'agrandit ou rétrécit, et survoler une bulle ouvre son onglet.
+- Live activity Claude (module Agents) : trois points discrets pendant qu'il travaille, « Action requise » quand il attend, « Terminé » jusqu'à ce que tu ailles voir (10 min au plus).
 - Onglet Imprimante : suivi d'une Bambu Lab par le compte Bambu (avancement, heure de fin, couches, températures, bobines, image du modèle) et live activity, même hors du réseau local. Lecture seule. Caméra en direct sur le réseau local (« LAN Only Liveview » activé sur l'imprimante).
 - Étagère dans l'ordre Liens, Infos, Fichiers. Fichiers : une bibliothèque (titre, groupe, menu des versions PNG/SVG/PDF), avec « Dépôt rapide » pour les fichiers déposés en passant.
 - Liens, infos, fichiers et cartes du presse-papiers se glissent vers d'autres apps (toujours en copie).

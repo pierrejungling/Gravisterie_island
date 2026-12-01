@@ -801,6 +801,9 @@ struct NotchView: View {
             if metrics.notch == nil, NotchMetrics.isPrint(activity) {
                 PrinterPill(activity: activity)
                     .frame(height: metrics.housing.height)
+            } else if metrics.notch == nil, NotchMetrics.isAgent(activity) {
+                ClaudePill(activity: activity)
+                    .frame(height: metrics.housing.height)
             } else if metrics.notch == nil, NotchMetrics.isMusic(activity) {
                 MusicPill(activity: activity)
                     .frame(height: metrics.housing.height)
