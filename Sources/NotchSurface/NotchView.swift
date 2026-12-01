@@ -782,7 +782,10 @@ struct NotchView: View {
     /// the title, which VoiceOver still reads.
     private func live(_ activity: Activity, ongoing: Bool = false) -> some View {
         Group {
-            if metrics.notch == nil, NotchMetrics.isMusic(activity) {
+            if metrics.notch == nil, NotchMetrics.isPrint(activity) {
+                PrinterPill(activity: activity)
+                    .frame(height: metrics.housing.height)
+            } else if metrics.notch == nil, NotchMetrics.isMusic(activity) {
                 MusicPill(activity: activity)
                     .frame(height: metrics.housing.height)
             } else if ongoing, metrics.notch != nil {

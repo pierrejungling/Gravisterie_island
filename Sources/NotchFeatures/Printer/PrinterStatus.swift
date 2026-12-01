@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import Foundation
+import NotchCore
 
 /// What the printer last said. It often sends only what changed, so each report is laid over the
 /// ones before.
@@ -52,6 +53,10 @@ struct PrinterStatus: Equatable {
     var bed: Heat?
     var chamber: Heat?
     var spools: [Spool] = []
+    /// The spools feeding a nozzle right now.
+    var feeding: Set<Int> = []
+    /// Where the camera streams on the local network; "disable" while its live view is off.
+    var cameraAddress: String?
     /// A machine that sent its temperatures in the newer shape: the older keys are then ignored.
     private var packedNozzles = false
     private var packedBed = false
@@ -117,6 +122,15 @@ struct PrinterStatus: Equatable {
             chamber = Heat(now: value, target: 0)
         }
 
+        if let address = path("ipcam", "rtsp_url") as? String { cameraAddress = address }
+        if let extruders = path("device", "extruder", "info") as? [[String: Any]] {
+            // "snow" names the slot loaded in a nozzle: the unit above, the slot in the low byte.
+            let loaded = extruders.compactMap { int($0["snow"]) }.filter { $0 >> 8 < 128 }
+            if !loaded.isEmpty { feeding = Set(loaded.map { ($0 >> 8) * 16 + ($0 & 0xFF) }) }
+        } else if let tray = int(path("ams", "tray_now")), tray < 254 {
+            feeding = [tray / 4 * 16 + tray % 4]
+        }
+
         if let units = path("ams", "ams") as? [[String: Any]] {
             for unit in units {
                 guard let unitID = int(unit["id"]), let trays = unit["tray"] as? [[String: Any]] else { continue }
@@ -154,24 +168,44 @@ struct PrinterStatus: Equatable {
         return "\(date.formatted(.dateTime.weekday(.abbreviated).locale(Locale(identifier: "fr_BE")))) \(time)"
     }
 
-    /// What the closed notch says while a job runs; nil otherwise.
-    var pill: String? {
-        switch stage {
-        case .preparing: "Préparation"
-        case .printing: end.map { "\(percent) % · fin \(Self.clock($0))" } ?? "\(percent) %"
-        case .paused: "En pause · \(percent) %"
+    /// What the closed notch keeps showing while a job runs; nil otherwise.
+    var ongoing: Activity? {
+        let level = Double(percent) / 100
+        let left = minutesLeft.map(Self.duration)
+        func activity(_ symbol: String, _ title: String, _ detail: String?) -> Activity {
+            Activity(
+                feature: .printer, symbol: symbol, title: title, level: level, duration: .seconds(3), detail: detail)
+        }
+        return switch stage {
+        case .preparing: activity("printer.fill", "Préparation", left)
+        case .printing: activity("printer.fill", "\(percent) %", left)
+        case .paused: activity("pause.fill", "\(percent) %", "En pause")
         default: nil
         }
+    }
+
+    /// The live activity a change is worth, when there's one.
+    func announcement(since old: Stage) -> Activity? {
+        guard let word = Self.news(from: old, to: stage) else { return nil }
+        let symbol = switch stage {
+        case .finished: "checkmark"
+        case .failed: "exclamationmark"
+        case .paused: "pause.fill"
+        default: "printer.fill"
+        }
+        return Activity(
+            feature: .printer, symbol: symbol, title: stage == .finished ? "100 %" : "\(percent) %",
+            level: stage == .finished ? 1 : Double(percent) / 100, duration: .seconds(6), detail: word)
     }
 
     /// The word for a change worth a live activity, between two things the printer said.
     static func news(from old: Stage, to new: Stage) -> String? {
         guard old != .unknown, old != new else { return nil }
         return switch new {
-        case .finished: "Impression terminée"
-        case .failed: "Impression échouée"
-        case .paused: "Impression en pause"
-        case .printing where old == .idle || old == .finished || old == .failed: "Impression lancée"
+        case .finished: "Terminée"
+        case .failed: "Échec"
+        case .paused: "En pause"
+        case .printing where old == .idle || old == .finished || old == .failed: "Lancée"
         default: nil
         }
     }

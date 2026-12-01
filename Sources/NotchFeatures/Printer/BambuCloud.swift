@@ -17,6 +17,8 @@ struct BambuDevice: Equatable, Identifiable, Sendable {
     var name: String
     var model: String
     var online: Bool
+    /// The printer's own code, for its camera on the local network. Never written down.
+    var accessCode: String?
 }
 
 enum BambuError: Error, Equatable {
@@ -92,7 +94,7 @@ struct BambuCloud: Sendable {
         return BambuSession(email: email, token: token, username: username)
     }
 
-    /// The account's printers. Bambu also sends each one's local access code, which isn't kept.
+    /// The account's printers, each with its local access code, held in memory only.
     func devices(_ account: BambuSession) async throws -> [BambuDevice] {
         let reply = try await call("/iot-service/api/user/bind", token: account.token)
         guard reply.status == 200, let list = reply.json["devices"] as? [[String: Any]] else {
@@ -102,7 +104,8 @@ struct BambuCloud: Sendable {
             guard let id = entry["dev_id"] as? String else { return nil }
             return BambuDevice(
                 id: id, name: entry["name"] as? String ?? "Imprimante",
-                model: entry["dev_product_name"] as? String ?? "", online: entry["online"] as? Bool ?? false)
+                model: entry["dev_product_name"] as? String ?? "", online: entry["online"] as? Bool ?? false,
+                accessCode: entry["dev_access_code"] as? String)
         }
     }
 

@@ -80,14 +80,9 @@ public struct ThemeIcon: View {
     /// at 0.8 their ink matches a 24-unit set's.
     static let symbolScale: CGFloat = 0.8
 
-    /// The Apple logo draws smaller than its neighbors at the same point size, and the printer
-    /// larger.
+    /// The Apple logo draws smaller than its neighbors at the same point size.
     static func boost(_ role: IconRole) -> CGFloat {
-        switch role {
-        case .feature(.respire): 1.15
-        case .feature(.printer): 0.92
-        default: 1
-        }
+        if case .feature(.respire) = role { 1.15 } else { 1 }
     }
 
     /// What a set's set.json says about drawing it.
@@ -117,8 +112,8 @@ public struct ThemeIcon: View {
     @MainActor static func symbol(_ role: IconRole, in set: String) -> String? {
         // Respire drives the lit Apple logo, so every set shows it as that logo.
         if case .feature(.respire) = role { return "apple.logo" }
-        // No set draws a printer: every one shows the system's.
-        if case .feature(.printer) = role { return "printer.fill" }
+        // The printer wears its maker's mark in every set.
+        if case .feature(.printer) = role { return nil }
         guard drawsSymbols(set) else { return nil }
         return info(set)?.symbols?[role.name]
     }
@@ -133,6 +128,11 @@ public struct ThemeIcon: View {
     ) -> NSImage? {
         let key = "\(set)/\(role.name)/\(stroke.map { "\($0)" } ?? "")/\(cap?.rawValue ?? "")"
         if let cached = images[key] { return cached }
+        if case .feature(.printer) = role {
+            let mark = BambuMark.icon(side: Self.size)
+            images[key] = mark
+            return mark
+        }
         if let symbol = symbol(role, in: set) {
             let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(pointSize: Self.size * Self.symbolScale * boost(role), weight: .regular))

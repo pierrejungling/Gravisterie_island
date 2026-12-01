@@ -153,4 +153,4 @@ When the Clipboard or the shelf's links are on screen, the app asks each link's 
 
 ## Gravisterie Island: Bambu Lab printer
 
-Only after you sign in on the Printer tab, the app talks to Bambu Lab's cloud (api.bambulab.com, us.mqtt.bambulab.com, and the address Bambu gives for a job's picture). Your email is sent to receive a one-time code; no password is asked. The sign-in token is kept in the macOS keychain. The only message sent to the printer asks it to report its status. Signing out removes the token.
+Only after you sign in on the Printer tab, the app talks to Bambu Lab's cloud (api.bambulab.com, us.mqtt.bambulab.com, and the address Bambu gives for a job's picture). Your email is sent to receive a one-time code; no password is asked. The sign-in token is kept in the macOS keychain. The only message sent to the printer asks it to report its status. Signing out removes the token. The camera, when shown, connects to the printer itself on your local network (RTSPS), with the printer's access code that your account provides; the code is held in memory only, and the printer's certificate is remembered so the code only goes to that machine.

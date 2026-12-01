@@ -28,7 +28,7 @@
 		<string>_FC9F5ED42C8A._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Gravisterie Island finds Android phones on your Wi-Fi so you can share files with them using Quick Share. It uses your local network only, never the internet.</string>
+	<string>Gravisterie Island utilise ton réseau local pour la caméra de ton imprimante 3D et pour le partage avec un téléphone Android (Quick Share).</string>
 	<key>OpenNotchCommit</key>
 	<string>$(OPENNOTCH_COMMIT)</string>
 	<key>OpenNotchSourceDirectory</key>

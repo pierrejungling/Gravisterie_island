@@ -42,13 +42,14 @@ struct PrinterStatusTests {
 
     @Test func newsAndThePill() {
         #expect(PrinterStatus.news(from: .unknown, to: .finished) == nil, "what was already so isn't news")
-        #expect(PrinterStatus.news(from: .printing, to: .finished) == "Impression terminée")
-        #expect(PrinterStatus.news(from: .idle, to: .printing) == "Impression lancée")
+        #expect(PrinterStatus.news(from: .printing, to: .finished) == "Terminée")
+        #expect(PrinterStatus.news(from: .idle, to: .printing) == "Lancée")
         #expect(PrinterStatus.news(from: .paused, to: .printing) == nil)
         var status = PrinterStatus()
-        #expect(status.pill == nil)
+        #expect(status.ongoing == nil)
         status.apply(report(#"{"gcode_state":"PAUSE","mc_percent":12}"#))
-        #expect(status.pill == "En pause · 12 %")
+        #expect(status.ongoing?.title == "12 %" && status.ongoing?.detail == "En pause" && status.ongoing?.level == 0.12)
+        #expect(status.announcement(since: .printing)?.symbol == "pause.fill")
         #expect(PrinterStatus.duration(65) == "1 h 05" && PrinterStatus.duration(9) == "9 min")
     }
 }
@@ -77,5 +78,53 @@ struct PrinterLinkTests {
         let payload = Data(#"{"username":"u_42"}"#.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")
         #expect(BambuCloud.username(inToken: "a.\(payload).c") == "u_42")
         #expect(BambuCloud.username(inToken: "opaque") == nil)
+    }
+}
+
+struct PrinterCameraTests {
+    @Test func theAccessCodeOnlyGoesToTheLocalNetwork() {
+        #expect(RTSP.localCamera("rtsps://192.168.1.20:322/streaming/live/1") != nil)
+        for bad in [
+            "disable", "rtsps://example.org/x", "rtsps://8.8.8.8:322/x", "rtsp://192.168.1.20/x",
+            "rtsps://192.168.1.20.example.org/x", "rtsps://a:b@192.168.1.20/x",
+        ] {
+            #expect(RTSP.localCamera(bad) == nil, "\(bad)")
+        }
+    }
+
+    @Test func repliesAndFramesShareTheStream() throws {
+        var buffer = Data(
+            "RTSP/1.0 401 Unauthorized\r\nWWW-Authenticate: Digest realm=\"r\", nonce=\"n\"\r\nWWW-Authenticate: Basic realm=\"r\"\r\n\r\n"
+                .utf8)
+        buffer += Data([0x24, 0, 0, 3, 1, 2, 3])
+        guard case .response(let reply)? = try RTSP.next(in: &buffer) else { return #expect(Bool(false)) }
+        #expect(reply.status == 401 && reply.headers["www-authenticate"]?.hasPrefix("Digest") == true)
+        #expect(try RTSP.next(in: &buffer) == .video(channel: 0, packet: Data([1, 2, 3])))
+        let line = try #require(
+            RTSP.authorization(
+                challenge: reply.headers["www-authenticate"]!, method: "DESCRIBE", uri: "u", user: "bblp",
+                password: "secret"))
+        #expect(line.hasPrefix("Digest username=\"bblp\"") && !line.contains("secret"))
+    }
+
+    @Test func theDescriptionNamesTheVideoTrack() throws {
+        let sdp = "v=0\r\nm=video 0 RTP/AVP 96\r\na=rtpmap:96 H264/90000\r\na=fmtp:96 packetization-mode=1;sprop-parameter-sets=Z0IAHg==,aM4G4g==\r\na=control:track1\r\n"
+        let video = try #require(RTSP.video(in: sdp))
+        #expect(video.isH264 && video.control == "track1" && video.parameterSets.count == 2)
+        #expect(RTSP.address(of: "track1", under: "rtsps://h/live/") == "rtsps://h/live/track1")
+    }
+
+    @Test func framesAreRebuiltAndALossWaitsForAWholePicture() {
+        func packet(_ sequence: UInt8, marker: Bool, _ payload: [UInt8]) -> Data {
+            Data([0x80, marker ? 0xE0 : 0x60, 0, sequence, 0, 0, 0, 0, 0, 0, 0, 1] + payload)
+        }
+        var assembler = H264Assembler()
+        #expect(assembler.add(packet(1, marker: true, [0x41, 9])) == nil, "nothing before a whole picture")
+        // A whole picture in two fragments.
+        #expect(assembler.add(packet(2, marker: false, [0x7C, 0x85, 1, 2])) == nil)
+        let key = assembler.add(packet(3, marker: true, [0x7C, 0x45, 3]))
+        #expect(key?.isKey == true && key?.units == [Data([0x65, 1, 2, 3])])
+        #expect(assembler.add(packet(4, marker: true, [0x41, 9]))?.isKey == false)
+        #expect(assembler.add(packet(9, marker: true, [0x41, 9])) == nil, "a gap")
     }
 }

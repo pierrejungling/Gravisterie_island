@@ -24,7 +24,7 @@ struct PrinterView: View {
 
     private var signIn: some View {
         VStack(spacing: 9) {
-            Image(systemName: "printer.fill").font(.system(size: 22, weight: .medium)).foregroundStyle(.themeAccent)
+            BambuMark().fill(Self.green).frame(width: 20, height: 26).accessibilityHidden(true)
             Text("Suis ton imprimante").themeFont(.display, size: 15, weight: .bold)
             Text(
                 printer.step == .email
@@ -61,33 +61,44 @@ struct PrinterView: View {
         .padding(12)
     }
 
+    /// Bambu's green, as its own app and the iPhone's live activity show a print.
+    static let green = Color(red: 0.19, green: 0.76, blue: 0.33)
+
+    /// The whole tab: the picture as large as it fits, the job beside it, the spools across the foot.
     private var dashboard: some View {
-        let status = printer.status
-        let waiting = printer.line != .live || status.stage == .unknown
-        return VStack(spacing: 8) {
-            header
-            HStack(alignment: .top, spacing: 12) {
-                picture
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(status.file.isEmpty ? (waiting ? "En attente des données" : "Aucun fichier") : status.file)
-                        .themeFont(.body, size: 13, weight: .semibold)
-                        .lineLimit(2)
-                        .truncationMode(.middle)
-                    if status.stage.isBusy || status.stage == .finished {
-                        progress(status)
-                    }
-                    temperatures(status)
-                    if !status.spools.isEmpty { spools(status.spools) }
-                    Spacer(minLength: 0)
+        GeometryReader { space in
+            let status = printer.status
+            let roomy = space.size.height >= 270
+            let spoolRow: CGFloat = status.spools.isEmpty ? 0 : roomy ? 82 : 56
+            let middle = max(space.size.height - 22 - 8 - (spoolRow > 0 ? spoolRow + 8 : 0), 90)
+            VStack(spacing: 8) {
+                header.frame(height: 22)
+                HStack(alignment: .top, spacing: 12) {
+                    media
+                        .frame(width: min(max(middle * 1.45, 150), space.size.width * 0.58), height: middle)
+                    job(status, roomy: middle >= 170)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: middle)
+                if spoolRow > 0 { spools(status, tall: roomy).frame(height: spoolRow) }
             }
+        }
+        .padding(.horizontal, 2)
+    }
+
+    private func job(_ status: PrinterStatus, roomy: Bool) -> some View {
+        let waiting = printer.line != .live || status.stage == .unknown
+        return VStack(alignment: .leading, spacing: roomy ? 10 : 5) {
+            Text(status.file.isEmpty ? (waiting ? "En attente des données" : "Aucun fichier") : status.file)
+                .themeFont(.body, size: 13, weight: .semibold)
+                .lineLimit(roomy ? 2 : 1)
+                .truncationMode(.middle)
+            if status.stage.isBusy || status.stage == .finished { progress(status, roomy: roomy) }
+            temperatures(status)
             if let problem = printer.problem {
                 Text(problem).themeFont(.body, size: 11).foregroundStyle(.orange)
             }
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 2)
     }
 
     private var header: some View {
@@ -117,9 +128,9 @@ struct PrinterView: View {
             ? "Reconnexion…" : printer.line == .connecting ? "Connexion…" : offline ? "Hors ligne" : printer.status.stage.title
         let color: Color =
             switch printer.status.stage {
-            case .printing, .preparing: theme.color(.accent)
+            case .printing, .preparing: Self.green
             case .paused, .failed: .orange
-            case .finished: .green
+            case .finished: Self.green
             default: theme.color(.ink).opacity(0.6)
             }
         return HStack(spacing: 5) {
@@ -131,34 +142,100 @@ struct PrinterView: View {
         .background { Capsule().fill(.themeInk.opacity(0.08)) }
     }
 
-    private var picture: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+    private var media: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         return ZStack {
-            shape.fill(.themeInk.opacity(0.07))
-            if let cover = printer.cover {
-                Image(nsImage: cover).resizable().aspectRatio(contentMode: .fit).transition(.opacity)
+            shape.fill(printer.showsCamera ? Color.black : theme.color(.ink).opacity(0.07))
+            if printer.showsCamera {
+                cameraContent.transition(.opacity)
+            } else if let cover = printer.cover {
+                Image(nsImage: cover).resizable().aspectRatio(contentMode: .fit).padding(6).transition(.opacity)
             } else {
-                Image(systemName: "cube.transparent").font(.system(size: 26)).foregroundStyle(.themeSecondary)
+                Image(systemName: "cube.transparent").font(.system(size: 34)).foregroundStyle(.themeSecondary)
             }
         }
-        .frame(width: 118, height: 118)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(shape)
+        .overlay(alignment: .bottomLeading) { mediaSwitch.padding(6) }
+        .overlay { shape.strokeBorder(.themeInk.opacity(0.1), lineWidth: 1) }
+        .animation(.easeOut(duration: 0.2), value: printer.showsCamera)
         .animation(.easeOut(duration: 0.2), value: printer.cover != nil)
-        .accessibilityHidden(true)
     }
 
-    private func progress(_ status: PrinterStatus) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    @ViewBuilder private var cameraContent: some View {
+        let address = printer.status.cameraAddress
+        if let address, RTSP.localCamera(address) != nil {
+            ZStack {
+                CameraPicture(layer: printer.camera.layer)
+                    .opacity(printer.camera.state == .playing ? 1 : 0)
+                    .accessibilityLabel("Caméra de l'imprimante")
+                switch printer.camera.state {
+                case .connecting, .off:
+                    VStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Connexion à la caméra").themeFont(.body, size: 11)
+                    }
+                    .foregroundStyle(.white.opacity(0.75))
+                case .failed(let message):
+                    note(message) { ShelfChip(symbol: "arrow.clockwise", title: "Réessayer", perform: printer.camera.retry) }
+                case .playing: EmptyView()
+                }
+            }
+        } else {
+            note(
+                address == nil
+                    ? "L'imprimante n'a pas encore donné l'adresse de sa caméra."
+                    : "Active « LAN Only Liveview » sur l'écran de l'imprimante, dans les réglages réseau."
+            ) { EmptyView() }
+        }
+    }
+
+    private func note(_ message: String, @ViewBuilder action: () -> some View) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: "video.slash").font(.system(size: 20, weight: .medium))
+            Text(message).themeFont(.body, size: 11).multilineTextAlignment(.center)
+            action()
+        }
+        .foregroundStyle(.white.opacity(0.8))
+        .environment(\.colorScheme, .dark)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 24)
+    }
+
+    private var mediaSwitch: some View {
+        HStack(spacing: 2) {
+            side("cube", "Modèle", camera: false)
+            side("video.fill", "Caméra", camera: true)
+        }
+        .padding(2)
+        .background { Capsule().fill(.black.opacity(0.6)) }
+    }
+
+    private func side(_ symbol: String, _ title: String, camera: Bool) -> some View {
+        let chosen = printer.showsCamera == camera
+        return Button {
+            printer.showsCamera = camera
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: symbol).font(.system(size: 9, weight: .semibold))
+                Text(title).themeFont(.body, size: 10.5, weight: .semibold)
+            }
+            .foregroundStyle(chosen ? .black : .white.opacity(0.8))
+            .padding(.horizontal, 9)
+            .frame(height: 20)
+            .background { if chosen { Capsule().fill(.white) } }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PlayerPressStyle(diameter: 0))
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    private func progress(_ status: PrinterStatus, roomy: Bool) -> some View {
+        VStack(alignment: .leading, spacing: roomy ? 7 : 3) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("\(status.percent) %").themeFont(.display, size: 22, weight: .bold)
+                Text("\(status.percent) %").themeFont(.display, size: roomy ? 38 : 22, weight: .bold)
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                if status.stage.isBusy, let minutes = status.minutesLeft, let end = status.end {
-                    Text("reste \(PrinterStatus.duration(minutes)) · fin vers \(PrinterStatus.clock(end))")
-                        .themeFont(.body, size: 11)
-                        .foregroundStyle(.themeSecondary)
-                        .monospacedDigit()
-                }
                 Spacer(minLength: 0)
                 if status.layers > 0 {
                     Text("couche \(status.layer)/\(status.layers)")
@@ -170,14 +247,30 @@ struct PrinterView: View {
             GeometryReader { track in
                 Capsule().fill(.themeInk.opacity(0.12))
                     .overlay(alignment: .leading) {
-                        Capsule().fill(.themeAccent)
-                            .frame(width: max(6, track.size.width * Double(status.percent) / 100))
+                        Capsule().fill(Self.green)
+                            .frame(width: max(8, track.size.width * Double(status.percent) / 100))
                     }
             }
-            .frame(height: 6)
+            .frame(height: roomy ? 8 : 6)
             .accessibilityHidden(true)
+            if status.stage.isBusy, let minutes = status.minutesLeft, let end = status.end {
+                // As on the iPhone's lock screen: what's left at one end, the end time at the other.
+                HStack {
+                    figure("Temps restant", PrinterStatus.duration(minutes), alignment: .leading, roomy: roomy)
+                    Spacer(minLength: 6)
+                    figure("Fin prévue", PrinterStatus.clock(end), alignment: .trailing, roomy: roomy)
+                }
+            }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: status.percent)
+    }
+
+    private func figure(_ name: String, _ value: String, alignment: HorizontalAlignment, roomy: Bool) -> some View {
+        VStack(alignment: alignment, spacing: 0) {
+            if roomy { Text(name).themeFont(.body, size: 10).foregroundStyle(.themeSecondary) }
+            Text(value).themeFont(.body, size: roomy ? 16 : 11.5, weight: .semibold).monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func temperatures(_ status: PrinterStatus) -> some View {
@@ -190,44 +283,78 @@ struct PrinterView: View {
         }
         if let bed = status.bed { readings.append(("Plateau", bed)) }
         if let chamber = status.chamber { readings.append(("Enceinte", chamber)) }
-        return HStack(spacing: 5) {
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 5)], spacing: 5) {
             ForEach(readings, id: \.0) { name, heat in
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(name).themeFont(.body, size: 9.5).foregroundStyle(.themeSecondary)
-                    Text(heat.target > 0 ? "\(heat.now)/\(heat.target)°" : "\(heat.now)°")
-                        .themeFont(.body, size: 11.5, weight: .semibold)
-                        .monospacedDigit()
+                HStack(spacing: 4) {
+                    Text(name).themeFont(.body, size: 10).foregroundStyle(.themeSecondary)
+                    Spacer(minLength: 2)
+                    Text("\(heat.now)°").themeFont(.body, size: 12, weight: .semibold)
+                    if heat.target > 0 {
+                        Text("/\(heat.target)").themeFont(.body, size: 10).foregroundStyle(.themeSecondary)
+                    }
                 }
+                .monospacedDigit()
+                .lineLimit(1)
                 .padding(.horizontal, 8)
-                .padding(.vertical, 3)
+                .frame(height: 24)
                 .background { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.themeInk.opacity(0.07)) }
                 .accessibilityElement(children: .combine)
             }
         }
     }
 
-    private func spools(_ spools: [PrinterStatus.Spool]) -> some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 5) {
-                ForEach(spools) { spool in
-                    HStack(spacing: 5) {
-                        Circle().fill(Self.color(spool.color))
-                            .frame(width: 11, height: 11)
-                            .overlay { Circle().strokeBorder(.themeInk.opacity(0.3), lineWidth: 0.5) }
-                        Text(spool.type.isEmpty ? "?" : spool.type).themeFont(.body, size: 10.5, weight: .semibold)
-                        if let remaining = spool.remaining {
-                            Text("\(remaining) %").themeFont(.body, size: 10).foregroundStyle(.themeSecondary)
-                                .monospacedDigit()
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    .frame(height: 22)
-                    .background { Capsule().fill(.themeInk.opacity(0.07)) }
-                    .accessibilityElement(children: .combine)
+    /// One card per spool, sharing the width: a ring in the filament's color, filled with what's
+    /// left, the figure inside it. The spool feeding a nozzle is ringed in green.
+    private func spools(_ status: PrinterStatus, tall: Bool) -> some View {
+        HStack(spacing: 5) {
+            ForEach(status.spools) { spool in
+                let feeding = status.stage.isBusy && status.feeding.contains(spool.id)
+                let card = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                let layout = tall ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 5))
+                layout {
+                    spoolRing(spool, side: tall ? 50 : 32)
+                    Text(spool.type.isEmpty ? "?" : spool.type)
+                        .themeFont(.body, size: tall ? 11 : 10, weight: .semibold)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
+                .padding(.horizontal, 3)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { card.fill(.themeInk.opacity(feeding ? 0.12 : 0.06)) }
+                .overlay { if feeding { card.strokeBorder(Self.green.opacity(0.85), lineWidth: 1.5) } }
+                .help("\(spool.type) · emplacement \(Self.slotName(spool))\(feeding ? " · en cours d'utilisation" : "")")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(spool.type) \(spool.remaining.map { "\($0) %" } ?? "quantité inconnue")")
             }
         }
-        .scrollIndicators(.never)
+    }
+
+    private func spoolRing(_ spool: PrinterStatus.Spool, side: CGFloat) -> some View {
+        let fill = Double(spool.remaining ?? 100) / 100
+        let width = side * 0.13
+        return ZStack {
+            Circle().stroke(.themeInk.opacity(0.12), lineWidth: width)
+            // A light edge under the color, so black filament shows on a dark panel.
+            Circle().trim(from: 0, to: fill)
+                .stroke(.themeInk.opacity(0.45), style: StrokeStyle(lineWidth: width + 1.6, lineCap: .butt))
+                .rotationEffect(.degrees(-90))
+            Circle().trim(from: 0, to: fill)
+                .stroke(Self.color(spool.color), style: StrokeStyle(lineWidth: width, lineCap: .butt))
+                .rotationEffect(.degrees(-90))
+            if let remaining = spool.remaining {
+                Text("\(remaining)").themeFont(.body, size: side * 0.3, weight: .bold).monospacedDigit()
+            } else {
+                Text("–").themeFont(.body, size: side * 0.3, weight: .bold).foregroundStyle(.themeSecondary)
+            }
+        }
+        .frame(width: side - width, height: side - width)
+        .padding(width / 2)
+    }
+
+    /// "A1", as the printer names a unit and a slot.
+    static func slotName(_ spool: PrinterStatus.Spool) -> String {
+        guard spool.unit < 4, let letter = UnicodeScalar(65 + spool.unit) else { return "\(spool.slot + 1)" }
+        return "\(Character(letter))\(spool.slot + 1)"
     }
 
     static func color(_ hex: String) -> Color {

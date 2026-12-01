@@ -12,8 +12,8 @@ public final class PrinterFeature: NotchFeature {
     public let id = FeatureID.printer
     public var phase: FeaturePhase = .stopped {
         didSet {
-            guard (phase == .stopped) != (oldValue == .stopped) else { return }
-            phase == .stopped ? stop() : start()
+            if (phase == .stopped) != (oldValue == .stopped) { phase == .stopped ? stop() : start() }
+            updateCamera()
         }
     }
 
@@ -36,6 +36,14 @@ public final class PrinterFeature: NotchFeature {
     private(set) var status = PrinterStatus()
     private(set) var line = Line.connecting
     private(set) var cover: NSImage?
+    /// The big picture shows the camera, else the model being printed.
+    var showsCamera: Bool {
+        didSet {
+            defaults.set(showsCamera, forKey: Self.cameraKey)
+            updateCamera()
+        }
+    }
+    let camera = PrinterCamera()
     /// A one-time activity: a print starting, pausing, ending.
     @ObservationIgnored public var onActivity: ((Activity) -> Void)?
     /// What the closed notch keeps showing while a job runs.
@@ -48,17 +56,18 @@ public final class PrinterFeature: NotchFeature {
     @ObservationIgnored private var connecting: Task<Void, Never>?
     @ObservationIgnored private var fetchingCover: Task<Void, Never>?
     @ObservationIgnored private var coverFile: String?
-    @ObservationIgnored private var smallCover: Data?
     @ObservationIgnored private var shown: Activity?
     @ObservationIgnored private var loaded = false
     @ObservationIgnored private var failures = 0
     private static let deviceKey = "printer.device"
+    private static let cameraKey = "printer.showsCamera"
 
     public convenience init() { self.init(sessions: .keychain, defaults: .standard) }
 
     init(sessions: BambuSessionStore, defaults: UserDefaults) {
         self.sessions = sessions
         self.defaults = defaults
+        showsCamera = defaults.bool(forKey: Self.cameraKey)
     }
 
     public var view: some View { PrinterView(printer: self) }
@@ -132,13 +141,14 @@ public final class PrinterFeature: NotchFeature {
     func signOut(because reason: String? = nil) {
         connecting?.cancel()
         link.close()
+        camera.stop()
+        if let serial = device?.id { UserDefaults.standard.removeObject(forKey: "printer.camera.certificate.\(serial)") }
         sessions.save(nil)
         account = nil
         devices = []
         device = nil
         status = PrinterStatus()
         cover = nil
-        smallCover = nil
         coverFile = nil
         step = .email
         problem = reason
@@ -148,12 +158,20 @@ public final class PrinterFeature: NotchFeature {
     // MARK: Following the printer
 
     func choose(_ chosen: BambuDevice) {
+        camera.stop()
         defaults.set(chosen.id, forKey: Self.deviceKey)
         status = PrinterStatus()
         cover = nil
-        smallCover = nil
         coverFile = nil
         connect()
+    }
+
+    /// The camera runs only while its picture is on screen.
+    private func updateCamera() {
+        guard phase == .foreground, showsCamera, let device, let code = device.accessCode,
+            let url = status.cameraAddress.flatMap(RTSP.localCamera)
+        else { return camera.stop() }
+        camera.start(url: url, code: code, serial: device.id)
     }
 
     /// Reads the account's printers, then follows one.
@@ -212,9 +230,8 @@ public final class PrinterFeature: NotchFeature {
         guard next.apply(data), next != status else { return }
         let old = status
         status = next
-        if let news = PrinterStatus.news(from: old.stage, to: next.stage) {
-            onActivity?(Activity(feature: .printer, symbol: "printer.fill", title: news, duration: .seconds(5)))
-        }
+        if let news = next.announcement(since: old.stage) { onActivity?(news) }
+        if next.cameraAddress != old.cameraAddress { updateCamera() }
         // A new job has a new picture; the cloud may take a moment to have it.
         if !next.file.isEmpty, next.file != coverFile { fetchCover(for: next.file) }
         updateOngoing()
@@ -223,7 +240,6 @@ public final class PrinterFeature: NotchFeature {
     private func fetchCover(for file: String) {
         coverFile = file
         cover = nil
-        smallCover = nil
         fetchingCover?.cancel()
         guard let account, let device else { return }
         fetchingCover = Task { [weak self, cloud] in
@@ -232,23 +248,11 @@ public final class PrinterFeature: NotchFeature {
                 return
             }
             cover = image
-            smallCover = Self.thumbnail(image)
-            updateOngoing()
         }
-    }
-
-    private static func thumbnail(_ image: NSImage) -> Data? {
-        let small = NSImage(size: NSSize(width: 36, height: 36), flipped: false) { rect in
-            image.draw(in: rect)
-            return true
-        }
-        return small.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }
     }
 
     private func updateOngoing() {
-        let activity = (line == .live ? status.pill : nil).map {
-            Activity(feature: .printer, symbol: "printer.fill", title: $0, duration: .seconds(3), artwork: smallCover)
-        }
+        let activity = line == .live ? status.ongoing : nil
         guard activity != shown else { return }
         shown = activity
         onOngoing?(activity)

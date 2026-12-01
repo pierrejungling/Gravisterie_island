@@ -23,6 +23,10 @@ struct NotchMetrics: Equatable {
     static func isMusic(_ activity: Activity) -> Bool {
         activity.feature == .media && ["music.note", "pause.fill"].contains(activity.symbol)
     }
+    static let pillPrinterWidth: CGFloat = 200  // mark and time left, percent and ring
+
+    /// A print, which a floating pill shows as the iPhone's Dynamic Island does.
+    static func isPrint(_ activity: Activity) -> Bool { activity.feature == .printer && activity.level != nil }
     static let pillMaxWidth: CGFloat = 400  // the most the pill grows around a live activity
     static let pillInset: CGFloat = 3  // gap above the floating pill
     static let hoverGrowth = CGSize(width: 12, height: 4)  // hover feedback
@@ -100,6 +104,8 @@ struct NotchMetrics: Equatable {
             compactSize
         case .hoverArmed:
             CGSize(width: housing.width + Self.hoverGrowth.width, height: housing.height + Self.hoverGrowth.height)
+        case .transient(let activity) where notch == nil && Self.isPrint(activity):
+            CGSize(width: Self.pillPrinterWidth, height: housing.height)
         case .transient(let activity) where activity.level != nil:
             // A level (volume, battery) keeps to the notch's width: one row under the camera housing,
             // or inside the pill.
@@ -131,7 +137,9 @@ struct NotchMetrics: Equatable {
         let growth = state.presentation == .hoverArmed ? Self.hoverGrowth : .zero
         let width =
             notch == nil
-            ? Self.isMusic(resting)
+            ? Self.isPrint(resting)
+                ? Self.pillPrinterWidth
+                : Self.isMusic(resting)
                 ? Self.pillMusicWidth : min(max(housing.width, Self.rowWidth(for: resting)), Self.pillMaxWidth)
             : housing.width + Self.tab(for: resting)
         return CGSize(width: width + growth.width, height: housing.height + growth.height)
