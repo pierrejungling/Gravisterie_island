@@ -159,6 +159,7 @@ extension SettingsSelection.Page {
             case .usage: (feature.symbol, .purple)
             case .agents: (feature.symbol, .gray)
             case .respire: (feature.symbol, .orange)
+            case .printer: (feature.symbol, .green)
             }
         }
     }
@@ -189,6 +190,7 @@ extension SettingsSelection.Page {
             case .usage: "La consommation de chacun de tes abonnements IA."
             case .agents: "Quand Claude Code ou Codex a besoin de toi ou a terminé."
             case .respire: "Le logo Apple lumineux du MacBook : respiration, fixe, macOS ou éteint."
+            case .printer: "Ton imprimante Bambu Lab : avancement, heure de fin, températures et bobines."
             }
         }
     }

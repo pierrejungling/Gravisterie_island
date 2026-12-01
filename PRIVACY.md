@@ -150,3 +150,7 @@ When macOS gives no cover for a video playing in Safari or Chrome and the Media 
 ## Gravisterie Island: link previews
 
 When the Clipboard or the shelf's links are on screen, the app asks each link's site for its preview picture and icon, with no cookies, and keeps them on this Mac. Only public web sites are asked. A copied link with a query, a fragment, or a long code in its path only has its site's home page asked for. Turn this off with `links.previews`.
+
+## Gravisterie Island: Bambu Lab printer
+
+Only after you sign in on the Printer tab, the app talks to Bambu Lab's cloud (api.bambulab.com, us.mqtt.bambulab.com, and the address Bambu gives for a job's picture). Your email is sent to receive a one-time code; no password is asked. The sign-in token is kept in the macOS keychain. The only message sent to the printer asks it to report its status. Signing out removes the token.

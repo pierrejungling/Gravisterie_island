@@ -123,9 +123,12 @@ public final class PanelCoordinator {
             ongoing[index].activity = activity
         } else {
             ongoing.removeAll { $0.feature == feature }
+            // A print lasts hours: it stays under everything, what's playing included.
             let underneath: Set<FeatureID> = [.network, .media]
             if let activity {
-                ongoing.insert((feature, activity), at: underneath.contains(feature) ? 0 : ongoing.count)
+                let floor = ongoing.first?.feature == .printer ? 1 : 0
+                let place = feature == .printer ? 0 : underneath.contains(feature) ? floor : ongoing.count
+                ongoing.insert((feature, activity), at: place)
             }
         }
         broadcast(.setOngoing(shownOngoing))

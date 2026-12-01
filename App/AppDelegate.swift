@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let mirror = MirrorFeature()
     private let prompter = PrompterFeature()
     private let respire = RespireFeature()
+    private let printer = PrinterFeature()
     private let home = HomeFeature()
     private lazy var features = FeatureHost(featureList)
     // System live activities, which belong to no tab.
@@ -83,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #else
             [
                 home, media, shelf, clipboard, calendar, tasks, notes, shortcuts, timer, network, mirror, prompter,
-                usage, agents, respire,
+                usage, agents, respire, printer,
             ]
         #endif
     }
@@ -126,6 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .network: return AnyView(network.view)
         case .mirror: return AnyView(mirror.view)
         case .respire: return AnyView(respire.view)
+        case .printer: return AnyView(printer.view)
         case .prompter: return AnyView(prompter.view)
         case .usage:
             #if APP_STORE
@@ -169,7 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .notes: return section(notes.settingsView)
         case .network: return section(network.settingsView)
         case .prompter: return section(prompter.settingsView)
-        case .home, .timer, .mirror, .respire: return nil
+        case .home, .timer, .mirror, .respire, .printer: return nil
         case .usage:
             #if APP_STORE
                 return nil
@@ -214,6 +216,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         clipboard.onPicked = { [weak coordinator] in coordinator?.dismissAll() }
         media.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         media.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .media) }
+        printer.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
+        printer.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .printer) }
         shelf.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         calendar.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         calendar.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .calendar) }

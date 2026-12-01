@@ -17,6 +17,7 @@ Basé sur [ILoveNotch](https://github.com/niyamvora/ILoveNotch) 2.0.0 de Niyam V
 - Micro à garder (un Razer est choisi d'office la première fois) : remis comme entrée du Mac dès qu'il est branché ou au réveil. Un autre choix fait dans l'onglet Son est respecté jusqu'au rebranchement, au réveil ou à la relance. Réglage : onglet Son des réglages, ou clic droit sur une entrée.
 - Presse-papiers : plusieurs fichiers en mini-dossier (tout recopier, ou un par un), image ou fichier pour une image copiée, « Ouvrir » pour un lien, « Afficher dans le Finder », filtres, ⌘1 à ⌘9, collage direct (⌥-clic, accès Accessibilité) et glisser vers une autre app. Plusieurs de ces fonctions s'inspirent de Maccy ; aucun code n'en est repris.
 - Étagère : un côté « Liens » à côté des fichiers (nom, groupe, adresse) : un clic copie, « Tout copier » pour un groupe, ouvrir, modifier, glisser. Gardés sur le Mac seulement, hors du dépôt.
+- Onglet Imprimante : suivi d'une Bambu Lab par le compte Bambu (avancement, heure de fin, couches, températures, bobines, image du modèle) et live activity, même hors du réseau local. Lecture seule.
 - Étagère dans l'ordre Liens, Infos, Fichiers. Fichiers : une bibliothèque (titre, groupe, menu des versions PNG/SVG/PDF), avec « Dépôt rapide » pour les fichiers déposés en passant.
 - Liens, infos, fichiers et cartes du presse-papiers se glissent vers d'autres apps (toujours en copie).
 - Étagère › Infos : des textes à recopier d'un clic (TVA, compte en banque, adresse), rangés par groupe et gardés sur le Mac (`infos.json`).
