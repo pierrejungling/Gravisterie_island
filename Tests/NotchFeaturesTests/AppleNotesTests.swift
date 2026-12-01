@@ -46,7 +46,7 @@ struct AppleNotesStoreTests {
                 case AppleNotesBridge.list:
                     return Data(#"[{"id":"n1","name":"Un","folder":"Notes","modified":100,"locked":false}]"#.utf8)
                 case AppleNotesBridge.read:
-                    return try json(["locked": false, "body": body, "text": "Un", "attachments": 0, "modified": modified])
+                    return try json(["locked": false, "body": body, "text": "Un", "attachments": [Any](), "modified": modified])
                 case AppleNotesBridge.write:
                     if abs(Double(arguments[2])! - modified) > 0.5 { return try json(["conflict": true]) }
                     body = arguments[1]
@@ -115,5 +115,28 @@ struct AppleNotesStoreTests {
         notes.type("écrasé")
         await notes.flush()
         #expect(notes.open?.readOnlyReason != nil && fake.body.contains("<ul>"))
+    }
+}
+
+struct AppleNotePageTests {
+    @Test func typedAddressesBecomeLinksAndExistingOnesStay() {
+        let html = #"<div>Voir https://example.org/a?x=1 et <a href="https://example.org/b">https://example.org/b</a></div><img src="data:image/png;base64,AAAA">"#
+        let linked = AppleNotePage.linked(html)
+        #expect(linked.contains(#"<a href="https://example.org/a?x=1">https://example.org/a?x=1</a>"#))
+        #expect(linked.components(separatedBy: "<a ").count == 3)
+        #expect(linked.contains(#"<img src="data:image/png;base64,AAAA">"#))
+    }
+
+    @Test func thePageFetchesNothingAndOnlySafeLinksOpen() throws {
+        let page = AppleNotePage.document("<div>x</div>", ink: "#fff", accent: "#f00")
+        #expect(page.contains("default-src 'none'"))
+        for bad in ["file:///etc/passwd", "javascript:alert(1)", "x-apple-reminder://1"] {
+            #expect(!AppleNotePage.opens(try #require(URL(string: bad))), "\(bad)")
+        }
+    }
+
+    @MainActor @Test func aListSaysItsTicksAreMissing() {
+        #expect(AppleNotes.reason(for: "<ul><li>a</li></ul>").contains("puces"))
+        #expect(!AppleNotes.reason(for: "<div><b>a</b></div>").contains("puces"))
     }
 }

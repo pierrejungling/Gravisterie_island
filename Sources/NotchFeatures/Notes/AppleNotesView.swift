@@ -11,6 +11,8 @@ struct AppleNotesView: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var editing: Bool
+    /// An editable note shown as a page, with its links to click.
+    @State private var previewing = false
     @Namespace private var selection
 
     var body: some View {
@@ -102,7 +104,10 @@ struct AppleNotesView: View {
         let chosen = apple.open?.id == note.id
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         return Button {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { editing = false }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                editing = false
+                previewing = false
+            }
             Task { await apple.choose(note) }
         } label: {
             VStack(alignment: .leading, spacing: 1) {
@@ -132,14 +137,21 @@ struct AppleNotesView: View {
         if let note = apple.open {
             VStack(spacing: 6) {
                 if let reason = note.readOnlyReason {
-                    banner("eye", reason)
-                    ScrollView {
-                        Text(note.draft).themeFont(.body, size: 12.5)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .topLeading)
-                            .padding(10)
+                    banner("eye", reason, tint: .secondary)
+                    if note.body.isEmpty {
+                        ScrollView {
+                            Text(note.draft).themeFont(.body, size: 12.5)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .topLeading)
+                                .padding(10)
+                        }
+                        .background { shape.fill(.themeInk.opacity(0.05)) }
+                    } else {
+                        sheet(note.body, key: note.id ?? "", shape: shape)
                     }
-                    .background { shape.fill(.themeInk.opacity(0.05)) }
+                    if !note.attachments.isEmpty { attachments(note.attachments) }
+                } else if previewing, let format = note.format {
+                    sheet(format.html(for: note.draft), key: note.id ?? "new", shape: shape)
                 } else {
                     if apple.saving == .conflict {
                         banner("exclamationmark.triangle", "Modifiée ailleurs entre-temps : rien n'a été écrasé.")
@@ -169,6 +181,14 @@ struct AppleNotesView: View {
                         .foregroundStyle(apple.problem == nil ? AnyShapeStyle(ThemeStyle.themeSecondary) : AnyShapeStyle(Color.orange))
                         .contentTransition(.opacity)
                     Spacer(minLength: 0)
+                    if note.format != nil, note.id != nil {
+                        ShelfChip(
+                            symbol: previewing ? "pencil" : "eye", title: previewing ? "Modifier" : "Aperçu"
+                        ) {
+                            editing = false
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { previewing.toggle() }
+                        }
+                    }
                     if note.id != nil {
                         ShelfChip(symbol: "arrow.up.forward.app", title: "Ouvrir dans Notes") {
                             Task { await apple.showInNotes() }
@@ -189,13 +209,47 @@ struct AppleNotesView: View {
         }
     }
 
-    private func banner(_ symbol: String, _ text: String) -> some View {
+    private func sheet(_ body: String, key: String, shape: some Shape) -> some View {
+        AppleNoteWebView(
+            document: AppleNotePage.document(
+                body, ink: theme.appearance == .dark ? "#f2efec" : "#1c1a18", accent: "#ff6a4d")
+        )
+        .id(key)
+        .background { shape.fill(.themeInk.opacity(0.05)) }
+        .clipShape(shape)
+        .transition(.opacity)
+    }
+
+    /// What the page can't hold: a link's card opens in the browser, anything else in Notes.
+    private func attachments(_ carried: [AppleAttachment]) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 5) {
+                ForEach(Array(carried.enumerated()), id: \.offset) { _, one in
+                    let link = one.url.flatMap(URL.init(string:)).flatMap { AppleNotePage.opens($0) ? $0 : nil }
+                    ShelfChip(
+                        symbol: link == nil ? "paperclip" : "link",
+                        title: String((one.name ?? link?.host() ?? "Pièce jointe").prefix(34))
+                    ) {
+                        if let link {
+                            NSWorkspace.shared.open(link)
+                        } else {
+                            Task { await apple.showInNotes() }
+                        }
+                    }
+                }
+            }
+        }
+        .scrollIndicators(.never)
+        .frame(height: 26)
+    }
+
+    private func banner(_ symbol: String, _ text: String, tint: Color = .orange) -> some View {
         HStack(spacing: 6) {
             Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
             Text(text).themeFont(.body, size: 10.5).lineLimit(2)
             Spacer(minLength: 0)
         }
-        .foregroundStyle(.orange)
+        .foregroundStyle(tint)
     }
 
     private func status(_ note: OpenAppleNote) -> String {

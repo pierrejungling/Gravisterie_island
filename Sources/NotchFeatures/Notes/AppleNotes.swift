@@ -14,6 +14,12 @@ struct AppleNote: Identifiable, Hashable, Decodable, Sendable {
     var locked: Bool
 }
 
+/// What a note carries besides its text, such as a link's card or a file.
+struct AppleAttachment: Hashable, Decodable, Sendable {
+    var name: String?
+    var url: String?
+}
+
 /// Talks to Apple's Notes with fixed scripts; what a note holds travels only as arguments, never as
 /// script text. macOS asks the user, once, to let the island control Notes.
 struct AppleNotesBridge: Sendable {
@@ -73,8 +79,15 @@ struct AppleNotesBridge: Sendable {
         function run(argv) {
             const note = Application('Notes').notes.byId(argv[0]);
             if (note.passwordProtected()) return JSON.stringify({locked: true});
+            const carried = [];
+            for (let i = 0; i < note.attachments.length; i++) {
+                const one = note.attachments[i], found = {};
+                try { found.name = one.name(); } catch (e) {}
+                try { found.url = one.url(); } catch (e) {}
+                carried.push(found);
+            }
             return JSON.stringify({
-                locked: false, body: note.body(), text: note.plaintext(), attachments: note.attachments.length,
+                locked: false, body: note.body(), text: note.plaintext(), attachments: carried,
                 modified: note.modificationDate().getTime() / 1000
             });
         }
@@ -122,6 +135,9 @@ struct OpenAppleNote: Equatable {
     /// The body as it was read, kept until the first change is written.
     var original: String?
     var readOnlyReason: String?
+    /// The note as Notes wrote it, to show it with its styles and pictures.
+    var body = ""
+    var attachments: [AppleAttachment] = []
 }
 
 /// Apple's Notes, with their iCloud sync, in the Notes tab.
@@ -177,7 +193,7 @@ final class AppleNotes {
         var locked: Bool
         var body: String?
         var text: String?
-        var attachments: Int?
+        var attachments: [AppleAttachment]?
         var modified: Double?
     }
 
@@ -247,17 +263,25 @@ final class AppleNotes {
         do {
             let reading = try await ask(Reading.self, AppleNotesBridge.read, [id])
             guard !reading.locked else { return await read(id, locked: true) }
-            let format = reading.attachments == 0 ? AppleNoteText(html: reading.body ?? "") : nil
+            let carried = reading.attachments ?? []
+            let format = carried.isEmpty ? AppleNoteText(html: reading.body ?? "") : nil
             let text = format?.text ?? reading.text ?? ""
             open = OpenAppleNote(
                 id: id, draft: text, format: format, saved: text, modified: reading.modified ?? 0,
                 original: reading.body,
-                readOnlyReason: format != nil
-                    ? nil
-                    : "Lecture seule : cette note a des listes, images ou mises en forme que l'île abîmerait.")
+                readOnlyReason: format != nil ? nil : Self.reason(for: reading.body ?? ""),
+                body: reading.body ?? "", attachments: carried)
         } catch {
             explain(error)
         }
+    }
+
+    /// Why a richer note stays as it is here, with what the page can't tell: Apple's scripts give a
+    /// checklist as plain bullets, without its ticks.
+    static func reason(for body: String) -> String {
+        body.contains("<ul")
+            ? "Pour la modifier, ouvre-la dans Notes. Les cases à cocher apparaissent ici comme des puces : Apple ne donne pas leur état."
+            : "Pour la modifier, ouvre-la dans Notes : la réécrire d'ici pourrait l'abîmer."
     }
 
     func newNote() async {
