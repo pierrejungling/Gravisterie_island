@@ -11,6 +11,24 @@ import SwiftUI
 struct TimerView: View {
     let timer: TimerFeature
 
+    var body: some View {
+        GeometryReader { TimerLayout(timer: timer, size: $0.size) }
+    }
+
+    // Words other tabs and the tests share.
+    static func length(_ seconds: TimeInterval, short: Bool = false) -> String { TimerLayout.length(seconds, short: short) }
+    static func spoken(_ seconds: TimeInterval) -> String { TimerLayout.spoken(seconds) }
+    static func clock(_ date: Date) -> String { TimerLayout.clock(date) }
+    static func seconds(fromMinutes text: String) -> TimeInterval? { TimerLayout.seconds(fromMinutes: text) }
+}
+
+/// The tab at the size it has. From 600 by 330 pt it is roomy: the dial, the wheels, the controls
+/// and the clocks all grow to fill what the larger notch gives, instead of sitting in a corner.
+private struct TimerLayout: View {
+    let timer: TimerFeature
+    let size: CGSize
+    private var roomy: Bool { size.height >= 330 && size.width >= 600 }
+
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -23,8 +41,9 @@ struct TimerView: View {
     @State private var alarmMinute = 0
     @State private var alarmDays: Set<Int> = []
 
-    init(timer: TimerFeature) {
+    init(timer: TimerFeature, size: CGSize) {
         self.timer = timer
+        self.size = size
         let last = Int(timer.lastDuration)
         _hours = State(initialValue: min(last / 3600, 23))
         _minutes = State(initialValue: last / 60 % 60)
@@ -36,7 +55,7 @@ struct TimerView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let dial = Dial(fitting: proxy.size, reach: ringStyle.reach)
+            let dial = Dial(fitting: proxy.size, reach: ringStyle.reach, cap: roomy ? 2.2 : 1.25)
             HStack(alignment: .top, spacing: Dial.gap) {
                 Group {
                     switch timer.mode {
@@ -114,10 +133,10 @@ struct TimerView: View {
                 Text(title)
             }
             .fixedSize()
-            .themeFont(.body, size: 11.5, weight: .semibold)
+            .themeFont(.body, size: roomy ? 14 : 11.5, weight: .semibold)
             .themeSelectionInk(chosen, unlit: 0.62)
             .padding(.horizontal, 6)
-            .frame(maxWidth: .infinity, minHeight: 24)
+            .frame(maxWidth: .infinity, minHeight: roomy ? 36 : 24)
             .background {
                 if chosen { SelectionMark(in: RoundedRectangle(cornerRadius: radius, style: .continuous)) }
             }
@@ -321,14 +340,15 @@ struct TimerView: View {
     private func countdownDetails(times: Bool, field: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(timer.countdown.map { "\(Self.length($0.total)) timer" } ?? "Minuteur")
-                .themeFont(.display, size: 20, weight: .semibold)
+                .themeFont(.display, size: roomy ? 30 : 20, weight: .semibold)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             if times { countdownTimes.padding(.top, 3) }
             if let countdown = timer.countdown { countdownControls(countdown).padding(.top, 10) }
             if let until = timer.awakeUntil { awakeNote(until).padding(.top, 10) }
             Spacer(minLength: 8)
-            if field { minutesField }
+            if field { minutesField.frame(maxWidth: .infinity, alignment: roomy ? .center : .leading) }
+            if roomy, field { Spacer(minLength: 8) }
         }
     }
 
@@ -424,14 +444,14 @@ struct TimerView: View {
     /// Any length: three wheels for hours, minutes and seconds, then Start (Return).
     private var minutesField: some View {
         let empty = hours == 0 && minutes == 0 && seconds == 0
-        return HStack(spacing: 8) {
-            TimeWheels(hours: $hours, minutes: $minutes, seconds: $seconds)
+        return AdaptiveStack(vertical: roomy, spacing: roomy ? 12 : 8) {
+            TimeWheels(hours: $hours, minutes: $minutes, seconds: $seconds, large: roomy)
             Button {
                 if !empty { timer.start(TimeInterval(hours * 3600 + minutes * 60 + seconds)) }
             } label: {
-                ThemeSymbol("play.fill").themeFont(.body, size: 12, weight: .bold)
+                ThemeSymbol("play.fill").themeFont(.body, size: roomy ? 20 : 12, weight: .bold)
                     .foregroundStyle(theme.color(.onAccent))
-                    .frame(width: 32, height: 32)
+                    .frame(width: roomy ? 54 : 32, height: roomy ? 54 : 32)
                     .background(Circle().fill(theme.color(.accent)))
                     .contentShape(Circle())
             }
@@ -477,13 +497,13 @@ struct TimerView: View {
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 if let next = timer.nextAlarm(after: context.date) {
                     Text(next.alarm.timeText)
-                        .themeFont(.numbers, size: large ? 40 : 30, weight: .semibold, design: .rounded)
+                        .themeFont(.numbers, size: roomy ? 84 : large ? 40 : 30, weight: .semibold, design: .rounded)
                         .contentTransition(.numericText())
                     Text("sonne dans \(Self.until(next.at, from: context.date))")
-                        .themeFont(.body, size: 11).foregroundStyle(.themeInk.opacity(0.62))
+                        .themeFont(.body, size: roomy ? 15 : 11).foregroundStyle(.themeInk.opacity(0.62))
                 } else {
-                    ThemeSymbol("alarm").themeFont(.body, size: large ? 30 : 22).foregroundStyle(.themeInk.opacity(0.35))
-                    Text("Aucune alarme").themeFont(.body, size: 11).foregroundStyle(.themeInk.opacity(0.62))
+                    ThemeSymbol("alarm").themeFont(.body, size: roomy ? 64 : large ? 30 : 22).foregroundStyle(.themeInk.opacity(0.35))
+                    Text("Aucune alarme").themeFont(.body, size: roomy ? 15 : 11).foregroundStyle(.themeInk.opacity(0.62))
                 }
             }
         }
@@ -495,8 +515,8 @@ struct TimerView: View {
     /// The wheels for a new alarm, the days it repeats on, and every alarm below.
     private var alarmColumn: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                TimeWheels(hours: $alarmHour, minutes: $alarmMinute)
+            HStack(spacing: roomy ? 20 : 10) {
+                TimeWheels(hours: $alarmHour, minutes: $alarmMinute, large: roomy)
                 primary("Ajouter", symbol: "plus") {
                     timer.addAlarm(hour: alarmHour, minute: alarmMinute, days: alarmDays)
                 }
@@ -512,7 +532,7 @@ struct TimerView: View {
         let first = Calendar.current.firstWeekday
         let order = (0..<7).map { (first - 1 + $0) % 7 + 1 }
         let symbols = Calendar.current.veryShortStandaloneWeekdaySymbols
-        return HStack(spacing: 3) {
+        return HStack(spacing: roomy ? 6 : 3) {
             ForEach(order, id: \.self) { day in
                 let on = alarmDays.contains(day)
                 let ink: Color = on ? theme.color(.onAccent) : theme.color(.ink).opacity(0.6)
@@ -521,8 +541,8 @@ struct TimerView: View {
                     if on { alarmDays.remove(day) } else { alarmDays.insert(day) }
                 } label: {
                     Text(symbols[day - 1].uppercased())
-                        .themeFont(.body, size: 10, weight: .bold)
-                        .frame(width: 20, height: 20)
+                        .themeFont(.body, size: roomy ? 12 : 10, weight: .bold)
+                        .frame(width: roomy ? 30 : 20, height: roomy ? 30 : 20)
                         .foregroundStyle(ink)
                         .background(Circle().fill(back))
                         .contentShape(Circle())
@@ -540,7 +560,7 @@ struct TimerView: View {
             LazyVStack(spacing: 4) {
                 ForEach(timer.alarms) { alarm in
                     AlarmRow(
-                        alarm: alarm, days: Self.days(alarm.days), toggle: { timer.toggleAlarm(alarm.id) },
+                        alarm: alarm, days: Self.days(alarm.days), roomy: roomy, toggle: { timer.toggleAlarm(alarm.id) },
                         remove: { timer.removeAlarm(alarm.id) })
                 }
             }
@@ -574,7 +594,7 @@ struct TimerView: View {
         let watch = timer.stopwatch
         return TimelineView(.periodic(from: .now, by: watch.isRunning ? 0.1 : 3600)) { context in
             RollingTime(watch.elapsed(at: context.date), tenths: true)
-                .themeFont(.numbers, size: large ? 40 : 30, weight: .semibold, design: .rounded)
+                .themeFont(.numbers, size: roomy ? 84 : large ? 40 : 30, weight: .semibold, design: .rounded)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
         }
@@ -615,7 +635,7 @@ struct TimerView: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            .themeFont(.body, .caption)
+            .themeFont(.body, size: roomy ? 15 : 11)
             .foregroundStyle(.themeInk.opacity(0.6))
             .padding(.vertical, 6)
         }
@@ -632,17 +652,17 @@ struct TimerView: View {
                 // Redraws once a second, and only while it's on screen.
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     RollingTime(until.timeIntervalSince(context.date), countsDown: true)
-                        .themeFont(.numbers, size: large ? 40 : 30, weight: .semibold, design: .rounded)
+                        .themeFont(.numbers, size: roomy ? 76 : large ? 40 : 30, weight: .semibold, design: .rounded)
                 }
                 Text("jusqu'à \(Self.clock(until))")
-                    .themeFont(.body, size: 11)
+                    .themeFont(.body, size: roomy ? 15 : 11)
                     .foregroundStyle(.themeInk.opacity(0.62))
             } else {
                 ThemeSymbol("cup.and.saucer.fill")
-                    .themeFont(.body, size: large ? 30 : 22)
+                    .themeFont(.body, size: roomy ? 64 : large ? 30 : 22)
                     .foregroundStyle(timer.keepsAwake ? ThemeStyle.themeAccent : .themeInk.opacity(0.35))
                 Text(timer.keepsAwake ? "Jusqu'à désactivation" : "Veille normale")
-                    .themeFont(.body, size: 11)
+                    .themeFont(.body, size: roomy ? 15 : 11)
                     .foregroundStyle(.themeInk.opacity(0.62))
             }
         }
@@ -691,10 +711,10 @@ struct TimerView: View {
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                 ForEach(TimerFeature.awakePresets, id: \.self) { seconds in
-                    gridChip(Text(Self.length(seconds))) { timer.keepAwake(for: seconds) }
+                    gridChip(Text(Self.length(seconds)), tall: true) { timer.keepAwake(for: seconds) }
                         .accessibilityLabel("Keep awake for \(Self.spoken(seconds))")
                 }
-                gridChip(ThemeSymbol("infinity")) { timer.keepAwake(for: nil) }
+                gridChip(ThemeSymbol("infinity"), tall: true) { timer.keepAwake(for: nil) }
                     .help("Jusqu'à désactivation")
                     .accessibilityLabel("Rester éveillé jusqu'à désactivation")
             }
@@ -703,7 +723,7 @@ struct TimerView: View {
 
     private func explanation(_ text: String) -> some View {
         Text(text)
-            .themeFont(.body, size: 11)
+            .themeFont(.body, size: roomy ? 13 : 11)
             .foregroundStyle(.themeInk.opacity(0.62))
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -721,10 +741,10 @@ struct TimerView: View {
                 Text(title)
             }
             .fixedSize()  // never cut short: a narrow column picks shorter words instead
-            .themeFont(.body, size: 12, weight: .semibold)
+            .themeFont(.body, size: roomy ? 14.5 : 12, weight: .semibold)
             .foregroundStyle(inked ? theme.surface.color.color : theme.color(.onAccent))
-            .padding(.horizontal, 11)
-            .frame(height: 28)
+            .padding(.horizontal, roomy ? 14 : 11)
+            .frame(height: roomy ? 40 : 28)
             .background(inked ? theme.color(.ink) : theme.color(.accent), in: shape)
             .themePlatter(0.14, in: shape)
             .contentShape(shape)
@@ -745,9 +765,9 @@ struct TimerView: View {
                 }
             }
             .fixedSize()
-            .themeFont(.body, size: 12, weight: .semibold)
-            .padding(.horizontal, title == nil ? 9 : 10)
-            .frame(height: 28)
+            .themeFont(.body, size: roomy ? 14 : 12, weight: .semibold)
+            .padding(.horizontal, title == nil ? (roomy ? 13 : 9) : (roomy ? 15 : 10))
+            .frame(height: roomy ? 40 : 28)
             .themePlatter(0.1, in: Capsule())
             .contentShape(Capsule())
         }
@@ -757,11 +777,11 @@ struct TimerView: View {
     }
 
     /// A choice in a grid of them, as wide as its column.
-    private func gridChip(_ label: some View, action: @escaping () -> Void) -> some View {
+    private func gridChip(_ label: some View, tall: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             label
-                .themeFont(.body, size: 11.5, weight: .semibold)
-                .frame(maxWidth: .infinity, minHeight: 24)
+                .themeFont(.body, size: roomy ? 15 : 11.5, weight: .semibold)
+                .frame(maxWidth: .infinity, minHeight: roomy ? (tall ? 84 : 52) : 24)
                 .themePlatter(0.1, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .contentShape(Rectangle())
         }
@@ -815,9 +835,9 @@ private struct Dial {
     let presetRadius: CGFloat
 
     /// `reach` is how far the ring draws from its center at the mock's scale.
-    init(fitting size: CGSize, reach: CGFloat) {
+    init(fitting size: CGSize, reach: CGFloat, cap: CGFloat = 1.25) {
         // The presets sit 26 pt out from the ring, which clears the diagonal ones, plus half a chip.
-        let outer = min((size.height - 74) / 2, (size.width - Self.column - Self.gap - 90) / 2, 1.25 * reach)
+        let outer = min((size.height - 74) / 2, (size.width - Self.column - Self.gap - 90) / 2, cap * reach)
         ringed = outer >= 0.55 * reach
         if ringed {
             scale = outer / reach
@@ -925,16 +945,17 @@ private struct Ticks: Shape {
 private struct AlarmRow: View {
     let alarm: AlarmEntry
     let days: String
+    var roomy = false
     let toggle: () -> Void
     let remove: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
             Text(alarm.timeText)
-                .themeFont(.numbers, size: 15, weight: .semibold, design: .rounded)
+                .themeFont(.numbers, size: roomy ? 22 : 15, weight: .semibold, design: .rounded)
                 .monospacedDigit()
                 .opacity(alarm.enabled ? 1 : 0.45)
-            Text(days).themeFont(.body, size: 10.5).foregroundStyle(.themeInk.opacity(0.55)).lineLimit(1)
+            Text(days).themeFont(.body, size: roomy ? 13 : 10.5).foregroundStyle(.themeInk.opacity(0.55)).lineLimit(1)
             Spacer(minLength: 0)
             Toggle("", isOn: Binding(get: { alarm.enabled }, set: { _ in toggle() }))
                 .toggleStyle(.switch).controlSize(.mini).labelsHidden()
@@ -948,5 +969,20 @@ private struct AlarmRow: View {
             .accessibilityLabel("Supprimer l'alarme de \(alarm.timeText)")
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A row, or a column when `vertical`, of the same views.
+private struct AdaptiveStack<Content: View>: View {
+    let vertical: Bool
+    let spacing: CGFloat
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if vertical {
+            VStack(spacing: spacing) { content }
+        } else {
+            HStack(spacing: spacing) { content }
+        }
     }
 }

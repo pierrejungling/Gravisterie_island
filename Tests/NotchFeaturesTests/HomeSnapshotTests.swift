@@ -14,7 +14,7 @@ import Testing
 struct HomeSnapshotTests {
     private static let sizes: [(suffix: String, size: CGSize)] = [
         ("", CGSize(width: 428, height: 200)), ("-narrow", CGSize(width: 384, height: 184)),
-        ("-smallest", CGSize(width: 350, height: 102)), ("-large", CGSize(width: 600, height: 256)),
+        ("-smallest", CGSize(width: 350, height: 102)), ("-large", CGSize(width: 600, height: 256)), ("-max", CGSize(width: 696, height: 400)),
     ]
     private let theme = Themes.theme(ProcessInfo.processInfo.environment["AUDIT_THEME"] ?? "black")
     private let folder = FileManager.default.temporaryDirectory.appending(path: "HomeSnapshots-\(UUID().uuidString)")

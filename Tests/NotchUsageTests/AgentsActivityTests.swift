@@ -91,6 +91,7 @@ struct AgentsActivityTests {
             let theme = Themes.theme(id)
             try render(agents.view, theme: theme, name: "\(id)/agents", size: CGSize(width: 396, height: 192))
             try render(agents.view, theme: theme, name: "\(id)/agents-smallest", size: CGSize(width: 350, height: 102))
+            try render(agents.view, theme: theme, name: "\(id)/agents-max", size: CGSize(width: 696, height: 400))
         }
         agents.phase = .stopped
     }

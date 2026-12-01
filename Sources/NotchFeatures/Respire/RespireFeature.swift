@@ -29,14 +29,23 @@ struct RespireView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        GeometryReader { space in
+            // What the controls leave of the height goes to the preview, a logo and its curve that
+            // grow with the notch.
+            content(previewHeight: min(max(space.size.height - 215, 70), 230))
+        }
+    }
+
+    private func content(previewHeight: CGFloat) -> some View {
         ScrollView {  // a small notch can't hold every control at once
             VStack(alignment: .leading, spacing: 10) {
-                RespirePreview(engine: engine)
+                RespirePreview(engine: engine, height: previewHeight)
                 Picker("Mode", selection: $engine.mode) {
                     ForEach(RespireMode.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .frame(maxWidth: .infinity)
 
                 if engine.mode == .breathe || engine.mode == .steady {
                     row(engine.mode == .breathe ? "Luminosité max" : "Luminosité", "\(Int(engine.maxLevel * 100)) %") {

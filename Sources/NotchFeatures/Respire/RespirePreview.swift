@@ -6,6 +6,8 @@ import SwiftUI
 /// It reads the level 20 times a second, only while the tab is on screen.
 struct RespirePreview: View {
     let engine: RespireEngine
+    /// How tall the preview is: the logo grows with it.
+    var height: CGFloat = 70
 
     @Environment(\.theme) private var theme
     @State private var samples: [Double] = []
@@ -26,8 +28,8 @@ struct RespirePreview: View {
                     .shadow(color: .white.opacity(0.8 * level), radius: 3 + 12 * level)
                     .opacity(level)
             }
-            .font(.system(size: 54))
-            .frame(width: 80)
+            .font(.system(size: height * 0.77))
+            .frame(width: height * 1.15)
 
             Canvas { context, size in
                 guard samples.count > 1 else { return }
@@ -52,7 +54,7 @@ struct RespirePreview: View {
                 .foregroundStyle(.themeSecondary)
                 .frame(width: 44, alignment: .trailing)
         }
-        .frame(height: 70)
+        .frame(height: height)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Niveau du logo : \(Int((level * 100).rounded())) %")
         .task {

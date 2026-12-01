@@ -14,6 +14,8 @@ struct FeatureSnapshotTests {
     private let size = CGSize(width: 428, height: 200)
     /// The content area of the smallest open notch.
     private static let smallest = CGSize(width: 350, height: 102)
+    /// The content area of the largest open notch.
+    private static let large = CGSize(width: 696, height: 400)
 
     @Test func mediaWithATrack() throws {
         let media = MediaFeature(bundle: Bundle(for: SnapshotMarker.self))
@@ -256,6 +258,14 @@ struct FeatureSnapshotTests {
             prompter.view, name: "bento-prompter-reading", size: size, settles: true, theme: Themes.theme("bento"))
     }
 
+    @Test func respirePrinterAndMirrorTabs() throws {
+        try render(RespireFeature().view, name: "respire")
+        let defaults = UserDefaults(suiteName: "audit-\(UUID().uuidString)")!
+        try render(MirrorFeature(defaults: defaults).view, name: "mirror")
+        let printer = PrinterFeature(sessions: BambuSessionStore(load: { nil }, save: { _ in }), defaults: defaults)
+        try render(printer.view, name: "printer-signin")
+    }
+
     @Test func timerWheelsAndAlarms() throws {
         let timer = TimerFeature(defaults: UserDefaults(suiteName: "timer-snap-\(UUID().uuidString)")!)
         try render(timer.view, name: "timer-wheels", settles: true)
@@ -311,6 +321,10 @@ struct FeatureSnapshotTests {
     ) throws {
         guard let size else {
             try render(view, name: name, size: self.size, settles: settles, theme: theme)
+            // `AUDIT_LARGE=1` also draws every tab at the largest the notch opens, 720 by 480.
+            if ProcessInfo.processInfo.environment["AUDIT_LARGE"] != nil {
+                try render(view, name: name + "-large", size: Self.large, settles: settles, theme: theme)
+            }
             return try render(view, name: name + "-smallest", size: Self.smallest, settles: settles, theme: theme)
         }
         let host = NSHostingView(

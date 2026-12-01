@@ -103,6 +103,9 @@ struct MediaView: View {
                 // Shorter notches shrink the cover and tuck the waveform behind the controls; it's
                 // never dropped.
                 ViewThatFits(in: .vertical) {
+                    // The largest notch: a big cover, a big track, a tall waveform.
+                    player(now, artwork: 240, waveform: true)
+                    player(now, artwork: 170, waveform: true)
                     player(now, artwork: 108, waveform: true)
                     player(now, artwork: 84, waveform: false)
                     player(now, artwork: 64, waveform: false)
@@ -130,7 +133,7 @@ struct MediaView: View {
         return VStack(spacing: 8) {
             HStack(alignment: .top, spacing: 16) {
                 artwork(size)
-                details(now, inline: inline, large: size >= 84)
+                details(now, inline: inline, large: size >= 84, big: size >= 150)
                     .frame(height: size)
                 if inline {
                     controls(now, modes: false).frame(height: size)
@@ -155,7 +158,7 @@ struct MediaView: View {
                     if !inline, let sound = media.appSound, let app = now.appBundleID {
                         PlayerVolume(sound: sound, app: app)
                     }
-                    if waveform { liveWaveform(animating: animating, time: time) }
+                    if waveform { liveWaveform(animating: animating, time: time, height: size >= 150 ? 60 : 24) }
                 }
             }
             if media.automationDenied, let player = media.scriptedPlayer {
@@ -166,10 +169,10 @@ struct MediaView: View {
 
     // MARK: Parts
 
-    private func liveWaveform(animating: Bool, time: Double) -> some View {
+    private func liveWaveform(animating: Bool, time: Double, height: CGFloat = 24) -> some View {
         Group {
             Spacer(minLength: 0)
-            waveformBars(animating: animating, time: time).frame(height: 24)
+            waveformBars(animating: animating, time: time).frame(height: height)
         }
     }
 
@@ -223,20 +226,20 @@ struct MediaView: View {
 
     /// The track in the theme's display face, the artist and album under it, then the app it plays
     /// in; `large` beside a big cover.
-    private func details(_ now: NowPlaying, inline: Bool, large: Bool) -> some View {
+    private func details(_ now: NowPlaying, inline: Bool, large: Bool, big: Bool = false) -> some View {
         let subtitle =
             large ? [now.artist, now.album].compactMap { $0 }.joined(separator: " · ") : now.artist ?? now.album
         return VStack(alignment: .leading, spacing: 3) {
             Text(now.title)
-                .themeFont(.display, size: large ? 22 : 16, weight: .semibold)
-                .lineLimit(1)
+                .themeFont(.display, size: big ? 34 : large ? 22 : 16, weight: .semibold)
+                .lineLimit(big ? 2 : 1)
                 .id(now.title)
                 .transition(.push(from: .bottom))
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .themeFont(.body, size: large ? 14 : 13)
+                    .themeFont(.body, size: big ? 19 : large ? 14 : 13)
                     .foregroundStyle(.themeInk.opacity(0.6))
-                    .lineLimit(1)
+                    .lineLimit(big ? 2 : 1)
                     .id(subtitle)
                     .transition(.push(from: .bottom))
             }

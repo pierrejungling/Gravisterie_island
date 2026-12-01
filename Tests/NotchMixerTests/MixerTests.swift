@@ -297,7 +297,7 @@ struct MixerModelTests {
 /// With SNAPSHOT_DIR set, also writes PNGs there.
 @MainActor
 struct MixerSnapshotTests {
-    private static let sizes = [("", CGSize(width: 428, height: 200)), ("-smallest", CGSize(width: 350, height: 102))]
+    private static let sizes = [("", CGSize(width: 428, height: 200)), ("-smallest", CGSize(width: 350, height: 102)), ("-max", CGSize(width: 696, height: 400))]
 
     private static let outputs = [
         SoundDevice(id: 72, name: "MacBook Pro Speakers", symbol: "speaker.wave.2.fill"),
