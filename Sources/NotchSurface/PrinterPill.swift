@@ -28,7 +28,7 @@ struct PrinterPill: View {
         return min(max(words + 84, 170), 400)
     }
 
-    private var tint: Color {
+    var tint: Color {
         switch activity.symbol {
         case "pause.fill": .orange
         case "exclamationmark": .red
@@ -36,8 +36,22 @@ struct PrinterPill: View {
         }
     }
 
-    var body: some View {
+    /// The progress as a ring, a mark in it when the job has stopped.
+    var ring: some View {
         let level = min(max(activity.level ?? 0, 0), 1)
+        return ZStack {
+            Circle().stroke(tint.opacity(0.28), lineWidth: 2.8)
+            Circle().trim(from: 0, to: level)
+                .stroke(tint, style: StrokeStyle(lineWidth: 2.8, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            if activity.symbol == "checkmark" || activity.symbol == "exclamationmark" || activity.symbol == "pause.fill" {
+                Image(systemName: activity.symbol).font(.system(size: 6.5, weight: .heavy)).foregroundStyle(tint)
+            }
+        }
+        .frame(width: 14, height: 14)
+    }
+
+    var body: some View {
         HStack(spacing: 7) {
             BambuMark().fill(.white).frame(width: 11, height: 14)
             if let caption = activity.caption {
@@ -57,16 +71,7 @@ struct PrinterPill: View {
                 .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                 .foregroundStyle(tint)
                 .contentTransition(.numericText())
-            ZStack {
-                Circle().stroke(tint.opacity(0.28), lineWidth: 2.8)
-                Circle().trim(from: 0, to: level)
-                    .stroke(tint, style: StrokeStyle(lineWidth: 2.8, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                if activity.symbol == "checkmark" || activity.symbol == "exclamationmark" || activity.symbol == "pause.fill" {
-                    Image(systemName: activity.symbol).font(.system(size: 6.5, weight: .heavy)).foregroundStyle(tint)
-                }
-            }
-            .frame(width: 14, height: 14)
+            ring
         }
         .monospacedDigit()
         .lineLimit(1)

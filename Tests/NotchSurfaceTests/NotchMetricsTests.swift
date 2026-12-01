@@ -42,14 +42,12 @@ struct NotchMetricsTests {
     }
 
     @Test(arguments: displays)
-    func aLevelActivityKeepsToTheNotchsWidth(metrics: NotchMetrics) {
+    func aLevelActivityOnANotchSitsBesideTheCamera(metrics: NotchMetrics) {
         let level = metrics.size(for: .transient(volume))
         let housing = metrics.housing
         if metrics.notch != nil {
-            #expect(level.width <= housing.width + NotchMetrics.hoverGrowth.width, "no wings beside the notch")
-        }
-        if metrics.notch != nil {
-            #expect(level.height == housing.height + NotchMetrics.meterDepth, "its row sits under the camera")
+            #expect(level.height == housing.height, "in the menu bar, not under the camera")
+            #expect(level.width > housing.width, "its mark at the left of the camera, its reading at the right")
         } else {
             #expect(
                 level == CGSize(width: NotchMetrics.pillLevelWidth, height: housing.height),
@@ -61,26 +59,25 @@ struct NotchMetricsTests {
     @Test(arguments: displays)
     func aLiveActivityKeepsItsSymbolAndTitleTogether(metrics: NotchMetrics) {
         let title = String(repeating: "A very long video title ", count: 4)
+        let longActivity = Activity(feature: .media, symbol: "play.fill", title: title, duration: .zero)
         let short = metrics.size(for: .transient(song))
-        let long = metrics.size(
-            for: .transient(Activity(feature: .media, symbol: "play.fill", title: title, duration: .zero)))
-        if metrics.notch != nil {
-            #expect(short == metrics.size(for: .transient(volume)), "a short title keeps to the notch, like a level")
-        } else {
+        let long = metrics.size(for: .transient(longActivity))
+        if metrics.notch == nil {
             #expect(short.width >= metrics.housing.width, "the small pill grows to fit its label")
         }
         #expect(short.width < long.width, "a long one widens the row")
         let ceiling =
-            metrics.notch == nil ? NotchMetrics.pillMaxWidth : metrics.housing.width + NotchMetrics.activityWing * 2
+            metrics.notch == nil
+            ? NotchMetrics.pillMaxWidth : metrics.housing.width + metrics.wings(for: [longActivity]).span
         #expect(long.width == ceiling, "up to a ceiling")
         #expect(long.height == short.height && long.width <= metrics.panelFrame.width)
     }
 
     @Test(arguments: displays)
-    func anOngoingActivityRestsInATabBesideTheNotch(metrics: NotchMetrics) {
+    func anOngoingActivityRestsBesideTheCamera(metrics: NotchMetrics) {
         let project = Activity(
             feature: .agents, symbol: "hand.raised.fill", title: String(repeating: "project ", count: 10),
-            duration: .zero)
+            duration: .zero, caption: "Action requise")
         var state = NotchState()
         _ = state.handle(.show)
         _ = state.handle(.setOngoing(project))
@@ -88,18 +85,19 @@ struct NotchMetricsTests {
         let housing = metrics.housing
         #expect(resting.height == housing.height, "in the menu bar, never over windows")
         if metrics.notch != nil {
-            #expect(resting.width == housing.width + NotchMetrics.ongoingTab, "a long title stops at the ceiling")
-            // The shape moves right by half the tab: its left edge stays at the housing's.
+            let wings = metrics.wings(for: [project])
+            #expect(resting.width == housing.width + wings.span && wings.left > 0 && wings.right > wings.left)
+            // The camera stays where it is: the shape moves right by half the difference of its wings.
             let offset = metrics.offset(for: state)
-            #expect(offset == NotchMetrics.ongoingTab / 2)
+            #expect(offset == (wings.right - wings.left) / 2)
             let frame = metrics.hoverFrame(for: resting, in: metrics.panelFrame).offsetBy(dx: offset, dy: 0)
-            #expect(abs(frame.minX - (metrics.centerX - housing.width / 2)) < 0.001)
-            #expect(frame.maxX <= metrics.panelFrame.maxX, "and the panel has room for it")
+            #expect(abs(frame.minX - (metrics.centerX - housing.width / 2 - wings.left)) < 0.001)
+            #expect(frame.minX >= metrics.panelFrame.minX && frame.maxX <= metrics.panelFrame.maxX)
         } else {
             #expect(metrics.offset(for: state) == 0, "inside the pill, centered")
         }
         // Hovered, it grows a little instead of shrinking to the plain hover shape, so the pointer on
-        // the tab stays on the notch while it waits to open.
+        // the activity stays on the notch while it waits to open.
         var hovered = state
         _ = hovered.handle(.pointerEntered)
         let grown = metrics.size(for: hovered)
@@ -110,22 +108,36 @@ struct NotchMetricsTests {
         #expect(metrics.offset(for: state) == 0, "and centered again")
     }
 
+    @Test(arguments: displays)
+    func severalActivitiesShareTheWingsAndTheLeftStaysSmall(metrics: NotchMetrics) throws {
+        guard metrics.notch != nil else { return }
+        let print = Activity(
+            feature: .printer, symbol: "printer.fill", title: "42 %", level: 0.42, duration: .zero,
+            detail: "3 h 08 · fin 22:31", caption: "Impression")
+        let claude = Activity(feature: .agents, symbol: "ellipsis", title: "p", duration: .zero, since: .now)
+        let one = metrics.wings(for: [print])
+        let three = metrics.wings(for: [song, print, claude])
+        #expect(three.items.count == 3 && three.hidden == 0)
+        #expect(three.left <= WingLayout.leftLimit, "the left leaves the menus alone")
+        #expect(three.right > three.left, "the readings carry the room")
+        #expect(one.right > three.right - 60, "alone, an activity says more than among others")
+        let crowded = metrics.wings(for: Array(repeating: print, count: 12))
+        #expect(crowded.right <= 300 + WingLayout.moreWidth + WingLayout.spacing)
+        #expect(metrics.wings(for: []) == WingLayout())
+    }
+
     @Test(arguments: ["2 waiting", "OpenNotch", "Awake"])
     func anOngoingActivitysWordsFitUncut(title: String) {
         let activity = Activity(feature: nil, symbol: "hand.raised.fill", title: title, duration: .zero)
-        let label = NotchMetrics.labelWidth(for: activity)
-        #expect(NotchMetrics.tab(for: activity) == label + NotchMetrics.wingInset + NotchMetrics.wingOutset)
+        let wings = WingLayout.make([activity], room: 400)
+        #expect(wings.right >= WingLayout.reading(of: activity, full: true), "its words fit uncut")
     }
 
     @Test func aCountdownMakesRoomForItsLongestReading() {
         let now = Date(timeIntervalSince1970: 1_790_000_000)
-        func tab(_ seconds: TimeInterval) -> CGFloat {
-            let countdown = Activity(
-                feature: .calendar, symbol: "video.fill", title: "Standup", duration: .zero, countdown: now + seconds)
-            return NotchMetrics.tab(for: countdown, now: now)
-        }
-        #expect(tab(300) < tab(2 * 3600), "hours need more room than minutes")
-        #expect(tab(2 * 3600) < NotchMetrics.ongoingTab)
+        let countdown = Activity(
+            feature: .calendar, symbol: "video.fill", title: "Standup", duration: .zero, countdown: now + 300)
+        #expect(WingLayout.reading(of: countdown, full: true) >= 40, "room for hours, so it doesn't change width")
     }
 
     @Test(arguments: displays)
@@ -154,7 +166,7 @@ struct NotchMetricsTests {
         #expect(compact.width <= housing.width && compact.height <= housing.height)
         #expect(hover.width > housing.width && hover.height > housing.height, "hover shows past the housing")
         if metrics.notch != nil {
-            #expect(live.width > housing.width && live.height > hover.height, "an activity's row shows under it")
+            #expect(live.width > housing.width && live.height == housing.height, "its wings show beside the camera")
         } else {
             #expect(live.height == housing.height && live.width >= housing.width, "or the pill widens around it")
         }

@@ -111,6 +111,9 @@ struct NotchMetrics: Equatable {
             compactSize
         case .hoverArmed:
             CGSize(width: housing.width + Self.hoverGrowth.width, height: housing.height + Self.hoverGrowth.height)
+        case .transient(let activity) where notch != nil:
+            // Left and right of the camera, in the height of the menu bar.
+            CGSize(width: housing.width + wings(for: [activity]).span, height: housing.height)
         case .transient(let activity) where notch == nil && (Self.isPrint(activity) || Self.isAgent(activity)):
             CGSize(width: Self.ownWidth(of: activity) ?? 0, height: housing.height)
         case .transient(let activity) where activity.level != nil:
@@ -142,6 +145,10 @@ struct NotchMetrics: Equatable {
     func size(for state: NotchState, expanded: CGSize = NotchPreferences.defaultExpandedSize) -> CGSize {
         guard let resting = state.restingActivity else { return size(for: state.presentation, expanded: expanded) }
         let growth = state.presentation == .hoverArmed ? Self.hoverGrowth : .zero
+        if notch != nil {
+            let wings = wings(for: wingActivities(in: state))
+            return CGSize(width: housing.width + wings.span + growth.width, height: housing.height + growth.height)
+        }
         // A floating pill shows several ongoing activities side by side.
         if notch == nil {
             let row = row(for: state)
@@ -152,8 +159,23 @@ struct NotchMetrics: Equatable {
         let width =
             notch == nil
             ? Self.ownWidth(of: resting) ?? min(max(housing.width, Self.rowWidth(for: resting)), Self.pillMaxWidth)
-            : housing.width + Self.tab(for: resting)
+            : housing.width
         return CGSize(width: width + growth.width, height: housing.height + growth.height)
+    }
+
+    /// The wings an activity or several take on a camera notch: what the display leaves of its menu
+    /// bar beside the notch is the room.
+    func wings(for activities: [Activity]) -> WingLayout {
+        guard let notch else { return WingLayout() }
+        return WingLayout.make(activities, room: (screen.width - notch.width) / 2)
+    }
+
+    /// The activities a notch's wings show in `state`, while it rests or announces one.
+    func wingActivities(in state: NotchState) -> [Activity] {
+        switch state.presentation {
+        case .transient(let activity): [activity]
+        default: state.restingActivities
+        }
     }
 
     /// What the resting pill shows of the ongoing activities, and how wide.
@@ -163,11 +185,16 @@ struct NotchMetrics: Equatable {
 
     private var rowLimit: CGFloat { min(LiveRowLayout.widest, screen.width * 0.7) }
 
-    /// How far the shape sits right of center: half an ongoing activity's tab, so the tab reaches out
-    /// on the right while the rest stays over the camera. Zero otherwise.
+    /// How far the shape sits right of center: half the difference between its wings, so the camera
+    /// stays where it is and the wider side reaches out, the right one, which leaves the menus be.
     func offset(for state: NotchState) -> CGFloat {
-        guard notch != nil, let resting = state.restingActivity else { return 0 }
-        return Self.tab(for: resting) / 2
+        guard notch != nil else { return 0 }
+        switch state.presentation {
+        case .compact, .hoverArmed, .transient:
+            let wings = wings(for: wingActivities(in: state))
+            return (wings.right - wings.left) / 2
+        default: return 0
+        }
     }
 
     /// A live activity's symbol and title side by side, measured in the fonts they're drawn in. A
@@ -222,8 +249,8 @@ struct NotchMetrics: Equatable {
             CGSize(
                 width: notch == nil ? rowLimit + Self.hoverGrowth.width : 0,
                 height: housing.height),
-            // An ongoing tab reaches out on one side, so it needs that much room on both.
-            CGSize(width: housing.width + Self.ongoingTab * 2, height: housing.height),
+            // The wings reach out on both sides, the right one furthest.
+            CGSize(width: housing.width + 2 * (WingLayout.leftLimit + 300), height: housing.height),
             size(for: .expanded(tab: .media), expanded: NotchPreferences.maximumExpandedSize),
         ]
         let width = min(largest.map(\.width).max()! * Self.overshootRoom, screen.width)

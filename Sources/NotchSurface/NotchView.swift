@@ -91,8 +91,10 @@ struct NotchView: View {
                 expanded(tab: tab, pinned: presentation.isPinned)
                     .transition(.opacity)
             } else if case .transient(let activity) = presentation {
-                live(activity)
-                    .transition(.opacity)
+                Group {
+                    if metrics.notch != nil { wings([activity]) } else { live(activity) }
+                }
+                .transition(.opacity)
             } else if let resting {
                 restingContent(resting)
                     .transition(.opacity)
@@ -173,7 +175,9 @@ struct NotchView: View {
     /// One ongoing activity, or on a floating pill all of them side by side.
     @ViewBuilder private func restingContent(_ resting: Activity) -> some View {
         let row = metrics.row(for: engine.state)
-        if metrics.notch == nil, row.shown.count > 1 {
+        if metrics.notch != nil {
+            wings(engine.state.restingActivities)
+        } else if row.shown.count > 1 {
             LiveRow(
                 activities: row.shown, hidden: row.hidden,
                 point: { engine.send(.point($0)) }, choose: { engine.send(.selectTab($0)) }
@@ -183,6 +187,15 @@ struct NotchView: View {
         } else {
             live(resting, ongoing: true)
         }
+    }
+
+    /// On a camera notch: marks at the left of the camera, readings at the right.
+    private func wings(_ activities: [Activity]) -> some View {
+        NotchWings(
+            layout: metrics.wings(for: activities), housing: metrics.housing.width,
+            point: { engine.send(.point($0)) }, choose: { engine.send(.selectTab($0)) }
+        )
+        .frame(height: metrics.housing.height)
     }
 
     /// `resting` is a resting notch showing an ongoing activity, which takes a live activity's shape.
@@ -268,9 +281,17 @@ struct NotchView: View {
             if glass, metrics.notch != nil {
                 if let band = theme.surface.band {
                     Rectangle().fill(band.color).frame(height: metrics.housing.height).clipShape(outline)
-                } else {
-                    Self.shape(for: .compact, on: metrics).fill(.black)
-                        .frame(width: metrics.compactSize.width, height: metrics.compactSize.height)
+                } else if let notch = metrics.notch {
+                    // The camera's own black, running the width at its height and fading into the glass
+                    // below: the panel hangs from the notch, as one object.
+                    VStack(spacing: 0) {
+                        Rectangle().fill(.black).frame(height: notch.height)
+                        LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 26)
+                        Spacer(minLength: 0)
+                    }
+                    .clipShape(outline)
+                    .allowsHitTesting(false)
                 }
             }
         }
@@ -436,7 +457,10 @@ struct NotchView: View {
     }
 
     private func expanded(tab: FeatureID, pinned: Bool) -> some View {
-        VStack(spacing: 8) {
+        // On a camera notch the menu bar's height beside the camera holds the tab's name and the
+        // buttons, so the row below has the whole width for tabs.
+        let inBand = metrics.notch != nil && editor == nil
+        return VStack(spacing: 8) {
             // Liquid Glass controls, as a macOS 26 toolbar groups them: the tabs in one capsule,
             // All Apps in its own circle apart from them, and the pin with Settings. Editing keeps
             // this screen: the tabs wiggle where they are, and Done stands in for the pin and Settings.
@@ -447,20 +471,23 @@ struct NotchView: View {
                     if theme.mascotName != nil { Mascot().padding(.trailing, Self.appsGap) }
                     tabBar(selected: tab)
                 }
-                headerButton(
-                    drawer ? .appsOn : .apps, label: drawer ? "Retour à \(tab.title)" : "Tous les onglets", lit: drawer
-                ) {
-                    let show = !drawer
-                    if editor != nil { finishEditing() }
-                    showDrawer(show)
+                if !inBand {
+                    headerButton(
+                        drawer ? .appsOn : .apps, label: drawer ? "Retour à \(tab.title)" : "Tous les onglets",
+                        lit: drawer
+                    ) {
+                        let show = !drawer
+                        if editor != nil { finishEditing() }
+                        showDrawer(show)
+                    }
+                    .background(GlassPlatter(shape: Circle()))
+                    .padding(.leading, Self.appsGap)
                 }
-                .background(GlassPlatter(shape: Circle()))
-                .padding(.leading, Self.appsGap)
                 // The soft row takes the whole width itself.
                 if !keepsFrost || editor != nil { Spacer(minLength: 0) }
                 if editor != nil {
                     DoneButton(action: finishEditing)
-                } else {
+                } else if !inBand {
                     HStack(spacing: 0) {
                         headerButton(pinned ? .pinOn : .pin, label: pinned ? "Détacher" : "Épingler", lit: pinned) {
                             engine.send(.togglePin)
@@ -498,6 +525,9 @@ struct NotchView: View {
             if let editor { LiftedTab(editor: editor) }
         }
         .padding(contentPadding)
+        .overlay(alignment: .top) {
+            if inBand { band(tab: tab, pinned: pinned) }
+        }
         .overlay(alignment: .bottomTrailing) {
             // The grip's corner sits 10 pt in from the notch's visible corner along both edges, inside
             // its 24–26 pt rounding, in the margin beside and under the content; inside a theme's
@@ -508,6 +538,52 @@ struct NotchView: View {
                 .padding(.bottom, 10 + frame)
         }
         .foregroundStyle(.themeInk)
+    }
+
+    /// The strip beside the camera while open: the tab's name at the left, the apps, the pin and
+    /// Settings at the right, white on the black band as everything closed is.
+    private func band(tab: FeatureID, pinned: Bool) -> some View {
+        let notch = metrics.notch ?? .zero
+        let edge = theme.radii.notchTop + 16
+        return HStack(spacing: 0) {
+            HStack(spacing: 7) {
+                ThemeIcon(tab, size: 15)
+                Text(tab.title).themeFont(.body, size: 12.5, weight: .semibold).lineLimit(1)
+            }
+            .padding(.leading, edge)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(.themeInk.opacity(0.9))
+            .accessibilityElement(children: .combine)
+            Color.clear.frame(width: notch.width + 12)
+            HStack(spacing: 2) {
+                bandButton(
+                    drawer ? .appsOn : .apps, label: drawer ? "Retour à \(tab.title)" : "Tous les onglets", lit: drawer
+                ) { showDrawer(!drawer) }
+                bandButton(pinned ? .pinOn : .pin, label: pinned ? "Détacher" : "Épingler", lit: pinned) {
+                    engine.send(.togglePin)
+                }
+                bandButton(.settings, label: "Réglages") { content.openSettings() }
+            }
+            .padding(.trailing, edge - 6)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .frame(height: notch.height)
+        .environment(\.theme, theme.onBlack)
+        .environment(\.colorScheme, .dark)
+    }
+
+    private func bandButton(_ icon: IconRole, label: String, lit: Bool = false, action: @escaping () -> Void)
+        -> some View
+    {
+        Button(action: action) {
+            ThemeIcon(icon, size: 15)
+                .frame(width: 30, height: min(metrics.housing.height, 28))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(HeaderButtonStyle(enabled: true, lit: lit))
+        .foregroundStyle(lit ? ThemeStyle.themeAccent : .themeInk.opacity(0.75))
+        .help(label)
+        .accessibilityLabel(label)
     }
 
     /// Expanded content keeps 22 pt of the surface around it, measured from the visible edge: the

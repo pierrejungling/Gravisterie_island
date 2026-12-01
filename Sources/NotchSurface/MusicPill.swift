@@ -24,7 +24,7 @@ struct MusicPill: View {
         .accessibilityLabel(activity.title)
     }
 
-    @ViewBuilder private var cover: some View {
+    @ViewBuilder var cover: some View {
         if let image = activity.artwork.flatMap(NSImage.init(data:)) {
             Image(nsImage: image)
                 .resizable()
@@ -39,7 +39,7 @@ struct MusicPill: View {
         }
     }
 
-    private var bars: some View {
+    var bars: some View {
         // Worked out when the cover changes, not on every frame.
         let tint = activity.artwork.flatMap(Self.color(of:)) ?? .white.opacity(0.75)
         return TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !playing || reduceMotion)) { timeline in

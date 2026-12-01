@@ -73,7 +73,7 @@ struct ClaudePill: View {
 
     /// The time on this turn, counting up. Digits of one width, so it ticks without moving; no
     /// other motion, to sit at the edge of the eye.
-    @ViewBuilder private var elapsed: some View {
+    @ViewBuilder var elapsed: some View {
         if let since = activity.since {
             Text(timerInterval: since...Date.distantFuture, countsDown: false)
                 .font(.system(size: 11.5, weight: .medium, design: .rounded))
@@ -86,7 +86,7 @@ struct ClaudePill: View {
     }
 
     /// An amber dot that breathes, so a question doesn't go unseen.
-    private var beacon: some View {
+    var beacon: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduceMotion)) { timeline in
             let phase = reduceMotion ? 1 : (sin(timeline.date.timeIntervalSinceReferenceDate * 3.2) + 1) / 2
             ZStack {
