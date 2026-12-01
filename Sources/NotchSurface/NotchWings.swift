@@ -17,6 +17,9 @@ struct WingLayout: Equatable {
 
     var items: [Item] = []
     var hidden = 0
+    /// A floating island's wings: one mark each, as the iPhone's Dynamic Island keeps them, and as
+    /// wide on one side as on the other so the camera stays at the middle.
+    var compact = false
     /// How far the shape reaches past each side of the camera housing.
     var left: CGFloat = 0
     var right: CGFloat = 0
@@ -30,40 +33,54 @@ struct WingLayout: Equatable {
 
     /// Whether `activities` fit in the room the display leaves, most important first; the rest are
     /// counted. The shape is the camera plus the wings, never narrower than it.
-    static func make(_ activities: [Activity], room: CGFloat) -> WingLayout {
+    static func make(_ activities: [Activity], room: CGFloat, compact: Bool = false) -> WingLayout {
         guard !activities.isEmpty else { return WingLayout() }
         let ordered = LiveRowLayout.ordered(activities)
         var shown = ordered
-        var layout = measured(shown)
+        var layout = measured(shown, compact)
         let limit = min(300, max(room - 20, 100))
         while layout.right > limit || layout.left > leftLimit, shown.count > 1 {
             // Drop the one that matters least: the last in order.
             shown.removeLast()
-            layout = measured(shown)
+            layout = measured(shown, compact)
             layout.hidden = ordered.count - shown.count
             layout.right += moreWidth + spacing
         }
         return layout
     }
 
-    private static func measured(_ activities: [Activity]) -> WingLayout {
+    private static func measured(_ activities: [Activity], _ compact: Bool) -> WingLayout {
         let single = activities.count == 1
         let items = activities.map {
-            Item(activity: $0, glyph: glyph(of: $0), reading: reading(of: $0, full: single))
+            Item(
+                activity: $0, glyph: glyph(of: $0, compact: compact),
+                reading: compact ? compactReading(of: $0) : reading(of: $0, full: single))
         }
         var layout = WingLayout(items: items)
-        let glyphs = items.map(\.glyph).reduce(0, +) + spacing * CGFloat(max(items.count - 1, 0))
-        let readings = items.map(\.reading).reduce(0, +) + spacing * CGFloat(max(items.count - 1, 0))
-        layout.left = glyphs + outer + inner
-        layout.right = readings + outer + inner
+        layout.compact = compact
+        func total(_ widths: [CGFloat]) -> CGFloat {
+            let used = widths.filter { $0 > 0 }
+            return used.reduce(0, +) + spacing * CGFloat(max(used.count - 1, 0))
+        }
+        layout.left = total(items.map(\.glyph)) + outer + inner
+        layout.right = total(items.map(\.reading)) + outer + inner
+        if compact { layout.left = max(layout.left, layout.right); layout.right = layout.left }
         return layout
     }
 
-    static func glyph(of activity: Activity) -> CGFloat {
-        if NotchMetrics.isMusic(activity) { return 20 }
+    static func glyph(of activity: Activity, compact: Bool = false) -> CGFloat {
+        if NotchMetrics.isMusic(activity) { return compact ? 22 : 20 }
         if NotchMetrics.isPrint(activity) { return 12 }
         if NotchMetrics.isAgent(activity) { return 13 }
         return activity.artwork != nil ? 18 : 14
+    }
+
+    /// On an island each activity keeps one small mark at the right of the camera, or none.
+    static func compactReading(of activity: Activity) -> CGFloat {
+        if NotchMetrics.isMusic(activity) { return 0 }
+        if NotchMetrics.isPrint(activity) { return 14 }
+        if NotchMetrics.isAgent(activity) { return ClaudePill.mood(of: activity) == .working ? 0 : 13 }
+        return reading(of: activity, full: false)
     }
 
     private static func text(_ string: String?, _ size: CGFloat, _ weight: NSFont.Weight) -> CGFloat {
@@ -112,19 +129,19 @@ struct NotchWings: View {
         let several = layout.items.count > 1
         HStack(spacing: 0) {
             HStack(spacing: WingLayout.spacing) {
-                ForEach(layout.items.indices, id: \.self) { index in
+                ForEach(layout.items.indices.filter { layout.items[$0].glyph > 0 }, id: \.self) { index in
                     interactive(layout.items[index].activity, several) {
                         glyph(layout.items[index].activity)
                     }
                 }
             }
-            .padding(.leading, WingLayout.outer)
-            .frame(width: layout.left, alignment: .leading)
+            .padding(layout.compact ? .trailing : .leading, layout.compact ? WingLayout.inner : WingLayout.outer)
+            .frame(width: layout.left, alignment: layout.compact ? .trailing : .leading)
             Color.clear.frame(width: housing)
             HStack(spacing: WingLayout.spacing) {
-                ForEach(layout.items.indices, id: \.self) { index in
+                ForEach(layout.items.indices.filter { layout.items[$0].reading > 0 }, id: \.self) { index in
                     interactive(layout.items[index].activity, several) {
-                        reading(layout.items[index].activity, full: !several)
+                        reading(layout.items[index].activity, full: !several && !layout.compact)
                     }
                 }
                 if layout.hidden > 0 {
@@ -132,8 +149,8 @@ struct NotchWings: View {
                         .foregroundStyle(.white.opacity(0.7))
                 }
             }
-            .padding(.trailing, WingLayout.outer)
-            .frame(width: layout.right, alignment: .trailing)
+            .padding(layout.compact ? .leading : .trailing, layout.compact ? WingLayout.inner : WingLayout.outer)
+            .frame(width: layout.right, alignment: layout.compact ? .leading : .trailing)
         }
         .foregroundStyle(.white)
         .lineLimit(1)
@@ -159,11 +176,15 @@ struct NotchWings: View {
 
     @ViewBuilder private func glyph(_ activity: Activity) -> some View {
         if NotchMetrics.isMusic(activity) {
-            MusicPill(activity: activity).cover
+            if layout.compact { MusicPill(activity: activity).bars } else { MusicPill(activity: activity).cover }
         } else if NotchMetrics.isPrint(activity) {
             BambuMark().fill(.white).frame(width: 11, height: 14)
         } else if NotchMetrics.isAgent(activity) {
-            ClaudeMark().fill(ClaudePill.clay).frame(width: 13, height: 13)
+            if ClaudePill.mood(of: activity) == .working {
+                ClaudeSpinner().frame(width: 14, height: 14)
+            } else {
+                ClaudeMark().fill(ClaudePill.clay).frame(width: 13, height: 13)
+            }
         } else if let artwork = activity.artwork.flatMap(NSImage.init(data:)) {
             Image(nsImage: artwork).resizable().aspectRatio(contentMode: .fill)
                 .frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
@@ -179,6 +200,7 @@ struct NotchWings: View {
             MusicPill(activity: activity).bars
         } else if NotchMetrics.isPrint(activity) {
             let pill = PrinterPill(activity: activity)
+            if layout.compact { pill.ring } else {
             HStack(spacing: 5) {
                 if full {
                     if let caption = activity.caption {
@@ -192,6 +214,7 @@ struct NotchWings: View {
                 Text(activity.title).font(.system(size: 12.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(pill.tint).padding(.leading, full ? 3 : 0)
                 pill.ring
+            }
             }
         } else if NotchMetrics.isAgent(activity) {
             let pill = ClaudePill(activity: activity)

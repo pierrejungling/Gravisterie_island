@@ -115,3 +115,28 @@ struct ClaudeMark: Shape {
         return rays.strokedPath(StrokeStyle(lineWidth: radius * 0.24, lineCap: .round))
     }
 }
+
+/// Claude's spark at work, as in the chat: the rays breathe, each on its own beat, while the whole
+/// turns slowly. Still when motion is reduced.
+struct ClaudeSpinner: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
+            let time = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+            Canvas { context, size in
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                let radius = min(size.width, size.height) / 2
+                var rays = Path()
+                for index in 0..<10 {
+                    let beat = 0.5 + 0.5 * sin(time * 3.4 + Double(index) * 1.3)
+                    let reach = 0.55 + 0.45 * beat
+                    let angle = Double(index) / 10 * 2 * .pi - .pi / 2 + time * 0.6
+                    rays.move(to: center)
+                    rays.addLine(to: CGPoint(x: center.x + cos(angle) * radius * reach, y: center.y + sin(angle) * radius * reach))
+                }
+                context.stroke(rays, with: .color(ClaudePill.clay), style: StrokeStyle(lineWidth: radius * 0.24, lineCap: .round))
+            }
+        }
+    }
+}

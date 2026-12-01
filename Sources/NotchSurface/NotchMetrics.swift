@@ -185,7 +185,7 @@ struct NotchMetrics: Equatable {
     /// bar beside the notch is the room.
     func wings(for activities: [Activity]) -> WingLayout {
         guard let notch else { return WingLayout() }
-        return WingLayout.make(activities, room: (screen.width - notch.width) / 2)
+        return WingLayout.make(activities, room: (screen.width - notch.width) / 2, compact: floating)
     }
 
     /// The activities a notch's wings show in `state`, while it rests or announces one.
