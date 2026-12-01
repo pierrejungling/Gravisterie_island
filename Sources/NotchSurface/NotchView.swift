@@ -501,6 +501,7 @@ struct NotchView: View {
     private var tabRoom: CGFloat {
         NotchPreferences.minimumExpandedSize.width - contentPadding.leading - contentPadding.trailing
             - Self.appsGap - 3 * Self.headerButtonWidth - 3 * Self.tabSpacing - mascotRoom
+            - (keepsFrost ? 2 * SoftHeader.groupInset : 0)
     }
 
     /// What a theme's mascot takes of the header, before the tabs.
@@ -584,7 +585,8 @@ struct NotchView: View {
         // The terminal skin numbers its tabs like a shell's windows ("1:media 2:shelf").
         let terminal = theme.skin(.tabRow) == "terminal"
         let names = tabs.enumerated().map { index, tab in terminal ? "\(index + 1):\(tab.rawValue)" : tab.title }
-        let inverted = theme.selectsOnAccent  // the open tab's text on the accent
+        let soft = keepsFrost
+        let inverted = theme.selectsOnAccent && !soft  // the open tab's text on the accent
         let named = theme.tabLabels == .text && namesFit(names)
         return HStack(spacing: Self.tabSpacing) {
             ForEach(Array(zip(tabs, names)), id: \.0) { tab, name in
@@ -608,12 +610,15 @@ struct NotchView: View {
                         }
                     }
                     .foregroundStyle(
-                        inverted && lit ? ThemeStyle.themeOnAccent : .themeInk.opacity(lit ? 1 : Self.unlit)
+                        soft && lit
+                            ? ThemeStyle.themeAccent
+                            : inverted && lit
+                                ? .themeOnAccent : .themeInk.opacity(lit ? 1 : soft ? SoftHeader.unlit : Self.unlit)
                     )
                     .frame(height: 26)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(HeaderButtonStyle(enabled: soft, lit: lit))
                 .matchedGeometryEffect(id: tab, in: selection)  // a slot the capsule can move to
                 .help(tab.title)
                 .accessibilityLabel(tab.title)
@@ -623,28 +628,33 @@ struct NotchView: View {
         .background {
             // One capsule travels between tabs, inside the row's glass: a bouncy spring carries it,
             // and a quick stretch-and-settle makes the move read as jelly instead of a jump.
-            SelectionMark()
+            Group {
+                if soft { SoftChip() } else { SelectionMark() }
+            }
                 .opacity(drawer ? 0 : 1)
                 .padding(2)
                 .matchedGeometryEffect(id: selected, in: selection, isSource: false)
                 .keyframeAnimator(initialValue: CGSize(width: 1, height: 1), trigger: selected) { capsule, scale in
                     capsule.scaleEffect(scale)
                 } keyframes: { _ in
-                    let stretch: CGFloat = reduceMotion ? 1 : 1.3
+                    let stretch: CGFloat = reduceMotion || soft ? 1 : 1.3
                     KeyframeTrack(\.width) {
                         SpringKeyframe(stretch, duration: 0.12)
-                        SpringKeyframe(reduceMotion ? 1 : 0.94, duration: 0.14)
+                        SpringKeyframe(reduceMotion || soft ? 1 : 0.94, duration: 0.14)
                         SpringKeyframe(1, duration: 0.24)
                     }
                     KeyframeTrack(\.height) {
                         SpringKeyframe(2 - stretch, duration: 0.12)
-                        SpringKeyframe(reduceMotion ? 1 : 1.05, duration: 0.14)
+                        SpringKeyframe(reduceMotion || soft ? 1 : 1.05, duration: 0.14)
                         SpringKeyframe(1, duration: 0.24)
                     }
                 }
         }
+        .padding(.horizontal, soft ? SoftHeader.groupInset : 0)  // the end glyphs clear the group's corners
         .background(GlassPlatter(shape: Capsule()))
-        .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.64), value: selected)
+        .animation(
+            reduceMotion ? nil : soft ? SoftHeader.slide : .spring(response: 0.38, dampingFraction: 0.64),
+            value: selected)
         .contextMenu {
             Button("Modifier les onglets\u{2026}", action: startEditing)
         }
@@ -674,13 +684,16 @@ struct NotchView: View {
     private func headerButton(
         _ icon: IconRole, label: String, lit: Bool = false, action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        let soft = keepsFrost
+        return Button(action: action) {
             ThemeIcon(icon)
                 .frame(width: Self.headerButtonWidth, height: 26)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(.themeInk.opacity(lit ? 1 : Self.unlit))
+        .buttonStyle(HeaderButtonStyle(enabled: soft, lit: lit))
+        .background { if soft, lit { SoftChip().padding(2) } }
+        .foregroundStyle(
+            soft && lit ? ThemeStyle.themeAccent : .themeInk.opacity(lit ? 1 : soft ? SoftHeader.unlit : Self.unlit))
         .help(label)
         .accessibilityLabel(label)
     }
@@ -838,7 +851,14 @@ private struct GlassPlatter<S: Shape>: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        if theme.controls != nil {
+        if theme.surface.pattern?.kind == .topo {
+            // One soft group, rounded to hold the chips inside it.
+            let group = RoundedRectangle(cornerRadius: SoftHeader.groupRadius, style: .continuous)
+            // A trace of the sheet under it, so contour lines don't cut through the glyphs.
+            group.fill(theme.surface.color.color.opacity(0.55))
+                .overlay { group.fill(.themeInk.opacity(theme.appearance == .light ? 0.045 : 0.06)) }
+                .overlay { group.strokeBorder(.themeInk.opacity(0.07), lineWidth: 1) }
+        } else if theme.controls != nil {
             Color.clear.themePlatter(0.08, in: shape)  // a theme that styles its controls draws its own
         } else if #available(macOS 26, *), !reduceTransparency, contrast != .increased {
             Color.clear.glassEffect(.regular, in: shape)

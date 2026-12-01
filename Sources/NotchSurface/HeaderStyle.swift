@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+import NotchTheme
+import SwiftUI
+
+/// La Gravisterie's header: soft groups, a quiet chip behind the chosen tab, its glyph in the accent.
+enum SoftHeader {
+    static let groupRadius: CGFloat = 9
+    static let groupInset: CGFloat = 4
+    /// Concentric with the group: its radius less the 2 pt the chip is inset by.
+    static let chipRadius: CGFloat = 7
+    static let unlit = 0.62
+    /// Tabs are picked all day: the chip moves quickly and settles without a bounce.
+    static let slide = Animation.spring(response: 0.26, dampingFraction: 0.9)
+
+    static var chip: RoundedRectangle { RoundedRectangle(cornerRadius: chipRadius, style: .continuous) }
+}
+
+/// The chip behind the chosen tab or a lit button: lifted from the group by a wash of ink and a
+/// hairline, brighter along the top where light would catch it.
+struct SoftChip: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        SoftHeader.chip
+            .fill(.themeInk.opacity(theme.appearance == .light ? 0.09 : 0.13))
+            .overlay {
+                SoftHeader.chip.strokeBorder(
+                    LinearGradient(
+                        colors: [theme.color(.ink).opacity(0.14), theme.color(.ink).opacity(0.04)],
+                        startPoint: .top, endPoint: .bottom), lineWidth: 1)
+            }
+    }
+}
+
+/// A header button's feel: a faint wash under the pointer, and a slight give while it's pressed.
+/// With `enabled` off it's a plain button, for every other theme.
+struct HeaderButtonStyle: ButtonStyle {
+    var enabled: Bool
+    var lit: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        if enabled {
+            Feel(configuration: configuration, lit: lit)
+        } else {
+            configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
+        }
+    }
+
+    private struct Feel: View {
+        let configuration: Configuration
+        let lit: Bool
+        @State private var hovered = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .background {
+                    SoftHeader.chip.fill(.themeInk.opacity(hovered && !lit ? 0.07 : 0)).padding(2)
+                }
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1)
+                .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.13), value: configuration.isPressed)
+                .animation(.easeOut(duration: 0.12), value: hovered)
+                .onHover { hovered = $0 }
+        }
+    }
+}
