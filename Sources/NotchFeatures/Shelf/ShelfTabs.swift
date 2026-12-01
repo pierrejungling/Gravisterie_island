@@ -3,12 +3,14 @@ import AppKit
 import NotchTheme
 import SwiftUI
 
-/// The shelf tab's two sides: the files dropped on it, and the links kept there.
+/// The shelf tab's three sides: the files dropped on it, and the links and infos kept there.
 struct ShelfTabs: View {
     let shelf: ShelfFeature
     let links: LinkStore
+    let infos: InfoStore
 
-    @AppStorage("shelf.showsLinks") private var showsLinks = false
+    private enum Side: String { case files, links, infos }
+    @AppStorage("shelf.side") private var shown = Side.files
     /// An address dropped on the tab, waiting to be named.
     @State private var dropped: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -17,25 +19,26 @@ struct ShelfTabs: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 4) {
-                side("Fichiers", symbol: "tray.full", links: false)
-                side("Liens", symbol: "link", links: true)
+                side("Fichiers", symbol: "tray.full", .files)
+                side("Liens", symbol: "link", .links)
+                side("Infos", symbol: "text.badge.checkmark", .infos)
                 Spacer(minLength: 0)
             }
             Group {
-                if showsLinks {
-                    LinksView(store: links, dropped: $dropped)
-                } else {
-                    ShelfView(shelf: shelf)
+                switch shown {
+                case .files: ShelfView(shelf: shelf)
+                case .links: LinksView(store: links, dropped: $dropped)
+                case .infos: InfosView(store: infos)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    private func side(_ title: String, symbol: String, links wanted: Bool) -> some View {
-        let chosen = showsLinks == wanted
+    private func side(_ title: String, symbol: String, _ wanted: Side) -> some View {
+        let chosen = shown == wanted
         return Button {
-            withAnimation(reduceMotion ? nil : .spring(duration: 0.26, bounce: 0.1)) { showsLinks = wanted }
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.26, bounce: 0.1)) { shown = wanted }
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: symbol).font(.system(size: 10.5, weight: .semibold))

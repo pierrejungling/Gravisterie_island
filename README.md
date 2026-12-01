@@ -17,6 +17,7 @@ Basé sur [ILoveNotch](https://github.com/niyamvora/ILoveNotch) 2.0.0 de Niyam V
 - Micro à garder (un Razer est choisi d'office la première fois) : remis comme entrée du Mac dès qu'il est branché ou au réveil. Un autre choix fait dans l'onglet Son est respecté jusqu'au rebranchement, au réveil ou à la relance. Réglage : onglet Son des réglages, ou clic droit sur une entrée.
 - Presse-papiers : plusieurs fichiers en mini-dossier (tout recopier, ou un par un), image ou fichier pour une image copiée, « Ouvrir » pour un lien, « Afficher dans le Finder », filtres, ⌘1 à ⌘9, collage direct (⌥-clic, accès Accessibilité) et glisser vers une autre app. Plusieurs de ces fonctions s'inspirent de Maccy ; aucun code n'en est repris.
 - Étagère : un côté « Liens » à côté des fichiers (nom, groupe, adresse) : un clic copie, « Tout copier » pour un groupe, ouvrir, modifier, glisser. Gardés sur le Mac seulement, hors du dépôt.
+- Étagère › Infos : des textes à recopier d'un clic (TVA, compte en banque, adresse), rangés par groupe et gardés sur le Mac (`infos.json`).
 - Recopier depuis le presse-papiers laisse le panneau ouvert, avec « Copié » sur la carte.
 - Aperçu des liens (image du site et favicône) : requêtes sans cookies vers des sites publics seulement ; un lien copié avec paramètres ou code n'interroge que l'accueil du site. `defaults write be.gravisterie.island links.previews -bool false` les coupe.
 - Activité du débit réseau désactivée par défaut dans la pastille.

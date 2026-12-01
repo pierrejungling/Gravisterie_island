@@ -56,8 +56,10 @@ public final class ShelfFeature: NotchFeature {
 
     /// The links kept beside the files.
     @ObservationIgnored public private(set) lazy var links = LinkStore()
+    /// The texts kept there too, such as VAT and bank account numbers.
+    @ObservationIgnored public private(set) lazy var infos = InfoStore()
 
-    public var view: some View { ShelfTabs(shelf: self, links: links) }
+    public var view: some View { ShelfTabs(shelf: self, links: links, infos: infos) }
 
     /// Adds dropped files, skipping ones already on the shelf. Returns whether anything was added.
     @discardableResult

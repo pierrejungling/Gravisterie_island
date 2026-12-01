@@ -201,39 +201,17 @@ struct LinksView: View {
     }
 
     private func field(_ placeholder: String, text: Binding<String>) -> some View {
-        TextField(placeholder, text: text, prompt: theme.prompt(placeholder, .callout))
-            .textFieldStyle(.plain)
-            .themeFont(.body, size: 12)
-            .takesKeyboard(true)
-            .padding(.horizontal, 9)
-            .frame(height: 28)
-            .background { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.themeInk.opacity(0.08)) }
+        ShelfField(placeholder: placeholder, text: text)
     }
 
     private func chip(_ symbol: String, _ title: String, prominent: Bool = false, perform: @escaping () -> Void)
         -> some View
     {
-        Button(action: perform) {
-            HStack(spacing: 4) {
-                MorphingSymbol(name: symbol).font(.system(size: 9.5, weight: .bold))
-                Text(title).themeFont(.body, size: 11, weight: .semibold).fixedSize()
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 24)
-            .foregroundStyle(prominent ? ThemeStyle.themeOnAccent : .themeInk)
-            .background { Capsule().fill(prominent ? ThemeStyle.themeAccent : .themeInk.opacity(0.1)) }
-            .contentShape(Capsule())
-        }
-        .buttonStyle(PlayerPressStyle(diameter: 0))
+        ShelfChip(symbol: symbol, title: title, prominent: prominent, perform: perform)
     }
 
     private func icon(_ symbol: String, _ label: String, perform: @escaping () -> Void) -> some View {
-        Button(action: perform) {
-            Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).frame(width: 26, height: 28)
-        }
-        .buttonStyle(PlayerPressStyle(diameter: 26))
-        .help(label)
-        .accessibilityLabel(label)
+        ShelfIconButton(symbol: symbol, label: label, perform: perform)
     }
 
     private func flash(_ key: String) {
@@ -260,15 +238,5 @@ struct LinksView: View {
         var text = address
         for prefix in ["https://", "http://", "www."] where text.hasPrefix(prefix) { text.removeFirst(prefix.count) }
         return text.hasSuffix("/") ? String(text.dropLast()) : text
-    }
-}
-
-private struct RowGive: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
-            .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.13), value: configuration.isPressed)
     }
 }
