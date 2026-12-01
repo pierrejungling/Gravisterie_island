@@ -38,6 +38,8 @@ public final class MediaFeature: NotchFeature {
             phase == .stopped ? stop() : start()
             updateAudio()
             if phase == .foreground { refreshScripted() }
+            // The next time the tab opens, it starts on Music again.
+            if phase != .foreground { selectedSessionID = nil }
             watchSessions()
             updateOngoing()
         }
@@ -45,7 +47,7 @@ public final class MediaFeature: NotchFeature {
     public private(set) var nowPlaying: NowPlaying?
     /// Every app with something to play, read while the tab is on screen.
     public private(set) var sessions: [MediaSession] = []
-    /// The session picked in the player; nil follows the system's.
+    /// The session picked in the player; nil shows Music when it has something, else the system's.
     public var selectedSessionID: String? {
         didSet {
             guard selectedSessionID != oldValue else { return }
@@ -507,7 +509,12 @@ public final class MediaFeature: NotchFeature {
     }
 
     /// The picked session while it isn't the system's own, which the player already shows in full.
-    var selected: MediaSession? { sessions.first { $0.id == selectedSessionID && !$0.active } }
+    var selected: MediaSession? {
+        guard let chosen = MediaSession.chosen(in: sessions, picked: selectedSessionID), !chosen.active else {
+            return nil
+        }
+        return chosen
+    }
 
     /// What the player draws: the picked session, else what the system is playing.
     public var shown: NowPlaying? { selected?.nowPlaying ?? nowPlaying }

@@ -15,7 +15,7 @@ struct SessionPicker: View {
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 4) {
-                ForEach(media.sessions.sorted { ($0.name, $0.id) < ($1.name, $1.id) }) { session in
+                ForEach(media.sessions.sorted(by: MediaSession.chipOrder)) { session in
                     chip(session)
                 }
             }
@@ -30,9 +30,8 @@ struct SessionPicker: View {
         let chosen = media.isShown(session)
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         return Button {
-            // Picking the system's own goes back to following it.
             withAnimation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.9)) {
-                media.selectedSessionID = session.active ? nil : session.id
+                media.selectedSessionID = session.id
             }
         } label: {
             HStack(spacing: 6) {

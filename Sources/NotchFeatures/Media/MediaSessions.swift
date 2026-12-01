@@ -60,6 +60,19 @@ public struct MediaSession: Decodable, Identifiable, Hashable, Sendable {
         .sorted(by: order)
     }
 
+    /// The one the player is on: the user's pick while it's still there, else Music.
+    static func chosen(in sessions: [MediaSession], picked: String?) -> MediaSession? {
+        sessions.first { $0.id == picked } ?? sessions.first(where: \.isMusic)
+    }
+
+    var isMusic: Bool { app == ScriptedPlayer.music.rawValue }
+
+    /// The chips' order: Music first, then by name, so they don't move as things play and pause.
+    static func chipOrder(_ lhs: MediaSession, _ rhs: MediaSession) -> Bool {
+        if lhs.isMusic != rhs.isMusic { return lhs.isMusic }
+        return (lhs.name, lhs.id) < (rhs.name, rhs.id)
+    }
+
     /// Playing first, then the active one, then by name: a steady order while nothing changes.
     static func order(_ lhs: MediaSession, _ rhs: MediaSession) -> Bool {
         if lhs.playing != rhs.playing { return lhs.playing }
