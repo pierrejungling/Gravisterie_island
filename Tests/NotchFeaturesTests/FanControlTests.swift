@@ -45,3 +45,40 @@ struct FanControlTests {
         #expect(sensors.fanMode == .auto && sensors.helper == .unknown)
     }
 }
+
+struct SensorScaleTests {
+    @Test func aColorChangesOnlyWhenAStepIsCrossed() {
+        #expect(SensorKind.chip.zone(of: 30) == .normal && SensorKind.chip.zone(of: 44) == .normal)
+        #expect(SensorKind.chip.zone(of: 59.9) == .normal && SensorKind.chip.zone(of: 60) == .sustained)
+        #expect(SensorKind.chip.zone(of: 85) == .high && SensorKind.chip.zone(of: 99) == .critical)
+        #expect(SensorKind.battery.zone(of: 38) == .sustained, "a battery has tighter limits than the chip")
+        #expect(SensorKind.storage.zone(of: 50) == .normal)
+    }
+
+    @Test func theGraphScaleUsesRoundDegreesAndNeverFlattens() {
+        let steady = SensorGraphScale.bounds([44, 45, 46])
+        #expect(steady.low.truncatingRemainder(dividingBy: 10) == 0 && steady.high.truncatingRemainder(dividingBy: 10) == 0)
+        #expect(steady.high - steady.low >= 30, "a steady chip still gets a readable axis")
+        let wide = SensorGraphScale.bounds([35, 92])
+        #expect(wide.low <= 30 && wide.high >= 100)
+        #expect(SensorGraphScale.ticks(low: 30, high: 70) == [30, 40, 50, 60, 70])
+        #expect(SensorGraphScale.ticks(low: 20, high: 100) == [20, 40, 60, 80, 100])
+    }
+
+    @MainActor @Test func theGraphReadsTheScaleChosen() {
+        let sensors = SensorsFeature(defaults: UserDefaults(suiteName: "scale-tests-\(UUID().uuidString)")!)
+        let end = Date.now
+        sensors.seed((0..<200).map { index in
+            var sample = SensorSnapshot()
+            sample.at = end.addingTimeInterval(Double(index - 200) * 20)
+            sample.chip = 40
+            return sample
+        })
+        sensors.range = .hour1
+        #expect(sensors.points(now: end).count == 180, "an hour of readings every twenty seconds")
+        sensors.range = .minutes15
+        #expect(sensors.points(now: end).count == 45)
+        sensors.series = .battery
+        #expect(sensors.points(now: end).isEmpty, "no battery readings were seeded")
+    }
+}

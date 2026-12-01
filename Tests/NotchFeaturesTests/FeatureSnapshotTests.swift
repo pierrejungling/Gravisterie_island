@@ -264,6 +264,25 @@ struct FeatureSnapshotTests {
         #expect(sensors.history.count >= 2, "it reads while its tab is on screen")
         try render(sensors.view, name: "sensors", settles: true)
         try render(sensors.view, name: "sensors-wide", size: CGSize(width: 640, height: 240), settles: true)
+        // Six hours of made-up readings for the longer scales, and the legend.
+        let end = Date.now
+        sensors.seed((0..<1080).map { index in
+            var sample = sensors.snapshot
+            sample.at = end.addingTimeInterval(Double(index - 1080) * 20)
+            sample.chip = 45 + 18 * sin(Double(index) / 60) + Double(index % 7)
+            sample.storage = 38 + 6 * sin(Double(index) / 90)
+            sample.battery = 31 + 5 * sin(Double(index) / 120)
+            return sample
+        })
+        sensors.range = .hour1
+        try render(sensors.view, name: "sensors-hour", size: CGSize(width: 640, height: 240), settles: true)
+        sensors.range = .hours6
+        sensors.series = .battery
+        try render(sensors.view, name: "sensors-six-hours", size: CGSize(width: 640, height: 240), settles: true)
+        try render(SensorsView(sensors: sensors, guide: true), name: "sensors-guide", size: CGSize(width: 640, height: 300), settles: true)
+        try render(SensorsView(sensors: sensors, guide: true), name: "sensors-guide-narrow", settles: true)
+        sensors.series = .chip
+        sensors.range = .minutes3
         sensors.helper = .missing
         try render(sensors.view, name: "sensors-nohelper", size: CGSize(width: 640, height: 240), settles: true)
         sensors.helper = .ready

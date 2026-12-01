@@ -9,10 +9,18 @@ struct SensorsView: View {
     let sensors: SensorsFeature
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var guide: Bool
+
+    init(sensors: SensorsFeature, guide: Bool = false) {
+        self.sensors = sensors
+        _guide = State(initialValue: guide)
+    }
 
     var body: some View {
         Group {
-            if sensors.available {
+            if guide {
+                SensorGuide(sensors: sensors) { guide = false }.transition(.opacity)
+            } else if sensors.available {
                 GeometryReader { space in
                     let now = sensors.snapshot
                     let tall = space.size.height >= 170
@@ -34,9 +42,9 @@ struct SensorsView: View {
                         } else if tall {
                             // A narrower panel: the temperatures across, the fans across beneath.
                             HStack(alignment: .top, spacing: 14) {
-                                TemperatureRow(title: "Puce", degrees: now.chip, detail: nil)
-                                TemperatureRow(title: "SSD", degrees: now.storage, detail: nil)
-                                TemperatureRow(title: "Batterie", degrees: now.battery, detail: nil)
+                                TemperatureRow(kind: .chip, degrees: now.chip, detail: nil)
+                                TemperatureRow(kind: .storage, degrees: now.storage, detail: nil)
+                                TemperatureRow(kind: .battery, degrees: now.battery, detail: nil)
                             }
                             HStack(spacing: 14) { ForEach(now.fans) { FanRow(fan: $0) } }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -45,9 +53,9 @@ struct SensorsView: View {
                         } else {
                             // The smallest panel: the three temperatures across, the fans beneath.
                             HStack(alignment: .top, spacing: 14) {
-                                TemperatureRow(title: "Puce", degrees: now.chip, detail: nil, bar: false)
-                                TemperatureRow(title: "SSD", degrees: now.storage, detail: nil, bar: false)
-                                TemperatureRow(title: "Batterie", degrees: now.battery, detail: nil, bar: false)
+                                TemperatureRow(kind: .chip, degrees: now.chip, detail: nil, bar: false)
+                                TemperatureRow(kind: .storage, degrees: now.storage, detail: nil, bar: false)
+                                TemperatureRow(kind: .battery, degrees: now.battery, detail: nil, bar: false)
                             }
                             HStack(spacing: 14) { ForEach(now.fans) { FanRow(fan: $0, compact: true) } }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -65,6 +73,7 @@ struct SensorsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: guide)
     }
 
     // MARK: Header
@@ -74,6 +83,7 @@ struct SensorsView: View {
             if showsTitle { Text("Capteurs").themeFont(.display, size: 14, weight: .bold) }
             Spacer(minLength: 0)
             FanControl(sensors: sensors)
+            ShelfIconButton(symbol: "questionmark.circle", label: "Légende et repères") { guide = true }
             if let watts = now.watts {
                 HStack(spacing: 3) {
                     Image(systemName: "bolt.fill").foregroundStyle(.yellow)
@@ -93,22 +103,15 @@ struct SensorsView: View {
 
     private func temperatures(_ now: SensorSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            TemperatureRow(title: "Puce", degrees: now.chip, detail: now.chipHottest.map { "max \(Int($0.rounded())) °" })
-            TemperatureRow(title: "SSD", degrees: now.storage, detail: nil)
-            TemperatureRow(title: "Batterie", degrees: now.battery, detail: nil)
+            TemperatureRow(kind: .chip, degrees: now.chip, detail: now.chipHottest.map { "max \(Int($0.rounded())) °" })
+            TemperatureRow(kind: .storage, degrees: now.storage, detail: nil)
+            TemperatureRow(kind: .battery, degrees: now.battery, detail: nil)
         }
     }
 
     // MARK: Graph
 
-    private var graph: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Puce, ces trois dernières minutes").themeFont(.body, size: 10, weight: .medium)
-                .foregroundStyle(.themeSecondary)
-            HistoryGraph(values: sensors.history.compactMap(\.chip), capacity: SensorsFeature.capacity)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
+    private var graph: some View { SensorGraphPanel(sensors: sensors) }
 
     // MARK: Fans
 
@@ -142,48 +145,52 @@ struct SensorsView: View {
     }
 }
 
-/// A temperature's color, from cool green to red, in steps the eye can read.
-enum HeatColor {
-    static func color(for degrees: Double) -> Color {
-        let t = min(max((degrees - 40) / 55, 0), 1)
-        return Color(hue: 0.38 * (1 - t), saturation: 0.72, brightness: 0.95)
-    }
-}
-
 private struct TemperatureRow: View {
-    let title: String
+    let kind: SensorKind
     let degrees: Double?
     let detail: String?
     var bar = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var zone: HeatZone? { degrees.map(kind.zone(of:)) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(title).themeFont(.body, size: 10.5, weight: .medium).foregroundStyle(.themeSecondary)
+                Text(kind.title).themeFont(.body, size: 10.5, weight: .medium).foregroundStyle(.themeSecondary)
                 Spacer(minLength: 0)
-                if let detail { Text(detail).themeFont(.body, size: 10).foregroundStyle(.themeSecondary).monospacedDigit() }
+                if let zone {
+                    Text(zone.title).themeFont(.body, size: 10, weight: .semibold).foregroundStyle(zone.color)
+                }
             }
-            Text(degrees.map { "\(Int($0.rounded())) °" } ?? "—")
-                .themeFont(.display, size: 20, weight: .bold)
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .foregroundStyle(degrees.map { AnyShapeStyle(HeatColor.color(for: $0)) } ?? AnyShapeStyle(.themeSecondary))
-            if bar { GeometryReader { space in
-                let fill = min(max((degrees ?? 0) / 100, 0), 1)
-                Capsule().fill(.themeInk.opacity(0.1))
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(degrees.map { HeatColor.color(for: $0) } ?? .clear)
-                            .frame(width: max(space.size.width * fill, fill > 0 ? 4 : 0))
-                    }
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(degrees.map { "\(Int($0.rounded())) °" } ?? "—")
+                    .themeFont(.display, size: 20, weight: .bold)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(zone.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.themeSecondary))
+                if let detail {
+                    Text(detail).themeFont(.body, size: 10).foregroundStyle(.themeSecondary).monospacedDigit()
+                }
             }
-            .frame(height: 3) }
+            if bar {
+                GeometryReader { space in
+                    let fill = min(max((degrees ?? 0) / 100, 0), 1)
+                    Capsule().fill(.themeInk.opacity(0.1))
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(zone?.color ?? .clear)
+                                .frame(width: max(space.size.width * fill, fill > 0 ? 4 : 0))
+                        }
+                }
+                .frame(height: 3)
+            }
         }
         .frame(maxWidth: bar ? nil : .infinity, alignment: .leading)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.5), value: degrees)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title), \(degrees.map { "\(Int($0.rounded())) degrés" } ?? "inconnu")")
+        .accessibilityLabel(
+            "\(kind.title), \(degrees.map { "\(Int($0.rounded())) degrés, \(kind.zone(of: $0).title)" } ?? "inconnu")")
     }
 }
 
@@ -208,7 +215,7 @@ private struct FanRow: View {
                     Capsule().fill(.themeInk.opacity(0.1)).frame(height: 3)
                         .overlay(alignment: .leading) {
                             GeometryReader { space in
-                                Capsule().fill(HeatColor.color(for: 40 + fan.load * 45))
+                                Capsule().fill((fan.load < 0.5 ? HeatZone.normal : fan.load < 0.8 ? .sustained : .high).color)
                                     .frame(width: max(space.size.width * fan.load, fan.load > 0 ? 4 : 0))
                             }
                         }
@@ -254,52 +261,200 @@ private struct CoreBar: View {
     }
 }
 
-/// The chip's temperature as a line, with its fill and its latest point, newest at the right.
-private struct HistoryGraph: View {
-    let values: [Double]
-    let capacity: Int
+/// The chosen sensor's temperature over the chosen time: the zones as faint bands behind it, the
+/// line drawn in each reading's zone color, newest at the right, the scale in round degrees.
+private struct SensorGraphPanel: View {
+    let sensors: SensorsFeature
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Picker2(items: SensorKind.allCases, selection: Binding(get: { sensors.series }, set: { sensors.series = $0 }), title: \.shortTitle)
+                Spacer(minLength: 0)
+                Picker2(items: SensorRange.allCases, selection: Binding(get: { sensors.range }, set: { sensors.range = $0 }), title: \.shortTitle)
+            }
+            TimelineView(.periodic(from: .now, by: 2)) { timeline in
+                GraphCanvas(
+                    points: sensors.points(now: timeline.date), kind: sensors.series, range: sensors.range,
+                    now: timeline.date)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// A small row of choices, one lit.
+private struct Picker2<Item: Hashable & Identifiable>: View {
+    let items: [Item]
+    @Binding var selection: Item
+    let title: KeyPath<Item, String>
+
+    @Namespace private var highlight
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 1) {
+            ForEach(items) { item in
+                let on = item == selection
+                Button { selection = item } label: {
+                    Text(item[keyPath: title]).themeFont(.body, size: 10, weight: .semibold).fixedSize()
+                        .padding(.horizontal, 6).frame(height: 18)
+                        .foregroundStyle(on ? ThemeStyle.themeOnAccent : .themeInk.opacity(0.7))
+                        .background {
+                            if on {
+                                Capsule().fill(ThemeStyle.themeAccent)
+                                    .matchedGeometryEffect(id: "pick", in: highlight)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PlayerPressStyle(diameter: 0))
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(1.5)
+        .background(Capsule().fill(.themeInk.opacity(0.1)))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: selection)
+    }
+}
+
+private struct GraphCanvas: View {
+    let points: [(at: Date, degrees: Double)]
+    let kind: SensorKind
+    let range: SensorRange
+    let now: Date
 
     var body: some View {
         Canvas { context, size in
-            guard values.count > 1 else { return }
-            let low = max(min((values.min() ?? 30) - 4, 40), 20)
-            let high = max((values.max() ?? 60) + 6, low + 20)
-            let step = size.width / CGFloat(capacity - 1)
-            let start = CGFloat(capacity - values.count) * step
-            let points = values.enumerated().map { index, value in
-                CGPoint(x: start + CGFloat(index) * step, y: size.height * (1 - (value - low) / (high - low)))
+            let left: CGFloat = 26
+            let plot = CGRect(x: left, y: 2, width: max(size.width - left - 4, 1), height: max(size.height - 16, 1))
+            let (low, high) = SensorGraphScale.bounds(points.map(\.degrees) + [kind.limits[0]].filter { _ in points.isEmpty })
+            func y(_ degrees: Double) -> CGFloat { plot.maxY - plot.height * (degrees - low) / (high - low) }
+            // The zones as bands behind everything.
+            let edges = [low] + kind.limits.filter { $0 > low && $0 < high } + [high]
+            for index in 0..<(edges.count - 1) {
+                let zone = kind.zone(of: edges[index])
+                let band = CGRect(x: plot.minX, y: y(edges[index + 1]), width: plot.width, height: y(edges[index]) - y(edges[index + 1]))
+                context.fill(Path(band), with: .color(zone.color.opacity(0.1)))
             }
-            var line = Path()
-            line.move(to: points[0])
-            for index in 1..<points.count {
-                let mid = CGPoint(x: (points[index - 1].x + points[index].x) / 2, y: (points[index - 1].y + points[index].y) / 2)
-                line.addQuadCurve(to: mid, control: points[index - 1])
+            // Round degrees, and the start and end of the time.
+            for tick in SensorGraphScale.ticks(low: low, high: high) {
+                var line = Path()
+                line.move(to: CGPoint(x: plot.minX, y: y(tick)))
+                line.addLine(to: CGPoint(x: plot.maxX, y: y(tick)))
+                context.stroke(line, with: .color(.white.opacity(0.08)), lineWidth: 0.5)
+                context.draw(
+                    context.resolve(Text("\(Int(tick)) °").font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)),
+                    at: CGPoint(x: plot.minX - 4, y: y(tick)), anchor: .trailing)
             }
-            line.addLine(to: points[points.count - 1])
-            let ink = HeatColor.color(for: values.last ?? 40)
-            var fill = line
-            fill.addLine(to: CGPoint(x: points[points.count - 1].x, y: size.height))
-            fill.addLine(to: CGPoint(x: points[0].x, y: size.height))
-            fill.closeSubpath()
-            context.fill(fill, with: .linearGradient(
-                Gradient(colors: [ink.opacity(0.3), ink.opacity(0)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-            context.stroke(line, with: .color(ink), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
-            let last = points[points.count - 1]
-            context.fill(Path(ellipseIn: CGRect(x: last.x - 2.5, y: last.y - 2.5, width: 5, height: 5)), with: .color(ink))
-            // The scale, at the left, quietly.
-            for (label, value) in [("\(Int(high.rounded())) °", high), ("\(Int(low.rounded())) °", low)] {
-                let y = size.height * (1 - (value - low) / (high - low))
-                let text = Text(label).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
-                context.draw(context.resolve(text), at: CGPoint(x: 2, y: min(max(y, 6), size.height - 6)), anchor: .leading)
+            context.draw(
+                context.resolve(Text(range.startLabel).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)),
+                at: CGPoint(x: plot.minX, y: size.height - 1), anchor: .bottomLeading)
+            context.draw(
+                context.resolve(Text("maintenant").font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)),
+                at: CGPoint(x: plot.maxX, y: size.height - 1), anchor: .bottomTrailing)
+            guard points.count > 1 else { return }
+            let start = now.addingTimeInterval(-range.duration)
+            let coords = points.map {
+                CGPoint(x: plot.minX + plot.width * CGFloat($0.at.timeIntervalSince(start) / range.duration), y: y($0.degrees))
+            }
+            // The line in each stretch's zone color; a long silence (sleep) leaves a gap.
+            let gap = max(range.duration / 20, 60)
+            for index in 1..<coords.count {
+                guard points[index].at.timeIntervalSince(points[index - 1].at) < gap else { continue }
+                var segment = Path()
+                segment.move(to: coords[index - 1])
+                segment.addLine(to: coords[index])
+                let zone = kind.zone(of: points[index].degrees)
+                context.stroke(segment, with: .color(zone.color), style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+            }
+            if let last = coords.last, let degrees = points.last?.degrees {
+                let zone = kind.zone(of: degrees)
+                context.fill(Path(ellipseIn: CGRect(x: last.x - 2.5, y: last.y - 2.5, width: 5, height: 5)), with: .color(zone.color))
             }
         }
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.themeInk.opacity(0.05)))
         .overlay {
-            if values.count < 2 {
+            if points.count < 2 {
                 Text("Lecture en cours…").themeFont(.body, size: 11).foregroundStyle(.themeSecondary)
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// The legend: what each color means, and what is normal for each sensor.
+private struct SensorGuide: View {
+    let sensors: SensorsFeature
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button(action: close) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
+                        Text("Capteurs").themeFont(.body, size: 11, weight: .semibold)
+                    }
+                    .foregroundStyle(.themeSecondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PlayerPressStyle(diameter: 0))
+                Spacer()
+                Text("Légende").themeFont(.display, size: 14, weight: .bold)
+            }
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(
+                        "Chaque couleur couvre toute sa zone : si elle change, tu as franchi un palier. Les repères sont indicatifs pour un Mac portable, pas des chiffres d'Apple."
+                    )
+                    .themeFont(.body, size: 10.5).foregroundStyle(.themeSecondary)
+                    ForEach(SensorKind.allCases) { kind in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(kind.title).themeFont(.body, size: 11.5, weight: .bold)
+                            ForEach(HeatZone.allCases, id: \.self) { zone in
+                                HStack(alignment: .top, spacing: 8) {
+                                    Circle().fill(zone.color).frame(width: 7, height: 7).padding(.top, 4)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        HStack(spacing: 6) {
+                                            Text(zone.title).themeFont(.body, size: 10.5, weight: .semibold)
+                                                .foregroundStyle(zone.color)
+                                            Text(kind.range(of: zone)).themeFont(.body, size: 10.5, weight: .medium)
+                                                .foregroundStyle(.themeSecondary).monospacedDigit()
+                                        }
+                                        Text(kind.meaning(of: zone)).themeFont(.body, size: 10.5)
+                                            .foregroundStyle(.themeInk.opacity(0.85))
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Ventilateurs").themeFont(.body, size: 11.5, weight: .bold)
+                        Text(fanLine).themeFont(.body, size: 10.5).foregroundStyle(.themeInk.opacity(0.85))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Puissance et processeur").themeFont(.body, size: 11.5, weight: .bold)
+                        Text(
+                            "Les watts sont ce que consomme tout le Mac, écran compris : quelques watts au repos, plus de 40 en charge lourde. Chaque barre du processeur est un cœur ; plus elle est haute, plus il travaille."
+                        )
+                        .themeFont(.body, size: 10.5).foregroundStyle(.themeInk.opacity(0.85))
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollIndicators(.never)
+        }
+        .padding(12)
+    }
+
+    private var fanLine: String {
+        let fans = sensors.snapshot.fans
+        let range = fans.first.map { "Sur ton Mac, de \(Int($0.minimum)) à \(Int($0.maximum)) tr/min. " } ?? ""
+        return range
+            + "Ils tournent doucement ou s'arrêtent au repos et accélèrent quand la puce chauffe. La barre sous chaque ventilateur montre où il en est entre son minimum et son maximum."
     }
 }
 

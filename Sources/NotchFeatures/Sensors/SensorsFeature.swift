@@ -29,14 +29,24 @@ public final class SensorsFeature: NotchFeature {
     public let id = FeatureID.sensors
     public var phase: FeaturePhase = .stopped {
         didSet {
-            guard (phase == .foreground) != (oldValue == .foreground) else { return }
-            phase == .foreground ? start() : stop()
+            if phase == .stopped { stop() } else if oldValue == .stopped { start() }
+            if phase == .foreground, oldValue != .foreground { Task { await refreshHelper() } }
         }
     }
 
     private(set) var snapshot = SensorSnapshot()
-    /// The last readings, oldest first, for the graph.
+    /// The last readings every two seconds while the tab is on screen, oldest first.
     private(set) var history: [SensorSnapshot] = []
+    /// A reading every twenty seconds for the last six hours, kept while the notch is up, so the
+    /// longer scales have something to show when the tab opens.
+    private(set) var longHistory: [SensorSnapshot] = []
+    /// What the graph shows, and how far back.
+    var series: SensorKind {
+        didSet { defaults.set(series.rawValue, forKey: Self.seriesKey) }
+    }
+    var range: SensorRange {
+        didSet { defaults.set(range.rawValue, forKey: Self.rangeKey) }
+    }
     /// Whether this Mac has any sensor to read.
     private(set) var available = true
 
@@ -77,24 +87,31 @@ public final class SensorsFeature: NotchFeature {
     @ObservationIgnored private let load = CPULoadReader()
     @ObservationIgnored private var task: Task<Void, Never>?
     static let capacity = 90
-    static let interval = Duration.seconds(2)
+    static let longCapacity = 1080
+    static let longInterval: TimeInterval = 20
+    private static let seriesKey = "sensors.series"
+    private static let rangeKey = "sensors.range"
 
     public convenience init() { self.init(defaults: .standard) }
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
         manualPercent = defaults.object(forKey: Self.percentKey) as? Double ?? 60
+        series = defaults.string(forKey: Self.seriesKey).flatMap(SensorKind.init(rawValue:)) ?? .chip
+        range = defaults.string(forKey: Self.rangeKey).flatMap(SensorRange.init(rawValue:)) ?? .minutes3
     }
 
     public var view: some View { SensorsView(sensors: self) }
 
+    /// Reads every two seconds while the tab is on screen, and every twenty while the notch is up
+    /// without it, to keep the longer scales filled; not at all while the notch is stopped.
     private func start() {
-        Task { await refreshHelper() }
         task?.cancel()
         task = Task { [weak self] in
             while !Task.isCancelled {
-                self?.sample()
-                try? await Task.sleep(for: Self.interval)
+                guard let self else { return }
+                self.sample()
+                try? await Task.sleep(for: .seconds(self.phase == .foreground ? 2 : Self.longInterval))
             }
         }
     }
@@ -119,8 +136,30 @@ public final class SensorsFeature: NotchFeature {
         next.cores = load.read() ?? snapshot.cores
         available = smc != nil || temperatures != nil
         snapshot = next
-        history.append(next)
-        if history.count > Self.capacity { history.removeFirst(history.count - Self.capacity) }
+        if phase == .foreground {
+            history.append(next)
+            if history.count > Self.capacity { history.removeFirst(history.count - Self.capacity) }
+        }
+        if longHistory.last.map({ next.at.timeIntervalSince($0.at) >= Self.longInterval - 1 }) ?? true {
+            longHistory.append(next)
+            if longHistory.count > Self.longCapacity { longHistory.removeFirst(longHistory.count - Self.longCapacity) }
+        }
+    }
+
+    /// Fills the histories, for snapshots and tests.
+    func seed(_ samples: [SensorSnapshot]) {
+        history = Array(samples.suffix(Self.capacity))
+        longHistory = samples
+    }
+
+    /// The graph's points: when, and how many degrees, for the chosen sensor and scale.
+    func points(now: Date = .now) -> [(at: Date, degrees: Double)] {
+        let source = range == .minutes3 ? history : longHistory
+        let from = now.addingTimeInterval(-range.duration)
+        return source.compactMap { sample in
+            guard sample.at >= from, let degrees = series.value(in: sample) else { return nil }
+            return (sample.at, degrees)
+        }
     }
 
     // MARK: Fan control
