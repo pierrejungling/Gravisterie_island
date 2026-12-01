@@ -58,6 +58,10 @@ public final class ClipboardFeature: NotchFeature {
         didSet { defaults.set(isRecording, forKey: Self.recordingKey) }
     }
     public private(set) var access = ClipboardAccess.notDetermined
+    /// What a click on a copied image file puts back.
+    public var imageFileChoice: ImageFileChoice {
+        didSet { defaults.set(imageFileChoice.rawValue, forKey: Self.imageChoiceKey) }
+    }
     /// Set when the Clipboard tab opens from its shortcut, so the search field takes the keyboard.
     public var wantsSearch = false
     /// Raised when an item goes back on the clipboard.
@@ -85,6 +89,7 @@ public final class ClipboardFeature: NotchFeature {
         "com.apple.keychainaccess", "com.apple.Passwords", "in.sinew.Enpass-Desktop", "me.proton.pass.electron",
     ]
     private static let recordingKey = "clipboard.isRecording"
+    private static let imageChoiceKey = "clipboard.imageFileChoice"
 
     @ObservationIgnored private let pasteboard: NSPasteboard
     @ObservationIgnored private let defaults: UserDefaults
@@ -120,6 +125,8 @@ public final class ClipboardFeature: NotchFeature {
         self.imagesURL = imagesURL
         self.frontmostApp = frontmostApp
         isRecording = defaults.bool(forKey: Self.recordingKey)
+        imageFileChoice =
+            defaults.string(forKey: Self.imageChoiceKey).flatMap(ImageFileChoice.init) ?? .image
     }
 
     public var view: some View { ClipboardView(clipboard: self) }
@@ -177,13 +184,22 @@ public final class ClipboardFeature: NotchFeature {
     }
 
     /// Puts an item back on the clipboard, at the top of the history, and closes the notch.
-    public func pick(_ item: ClipItem) {
+    public func pick(_ item: ClipItem) { pick(item, as: .automatic) }
+
+    func pick(_ item: ClipItem, as form: PickForm) {
+        // The picture of an image file, read before the clipboard is emptied.
+        let asImage = form == .image || (form == .automatic && imageFileChoice == .image)
+        let picture = asImage ? item.imageFilePath.flatMap { NSImage(contentsOfFile: $0) } : nil
         pasteboard.clearContents()
         switch item.kind {
         case .text, .link:
             pasteboard.setString(item.text, forType: .string)
         case .files:
-            pasteboard.writeObjects(item.paths.map { URL(filePath: $0) as NSURL })
+            if let picture {
+                pasteboard.writeObjects([picture])
+            } else {
+                pasteboard.writeObjects(item.paths.map { URL(filePath: $0) as NSURL })
+            }
         case .image:
             if let image = image(for: item) { pasteboard.writeObjects([image]) }
         }
@@ -195,7 +211,17 @@ public final class ClipboardFeature: NotchFeature {
         save()
         onPicked?()
         onActivity?(
-            Activity(feature: .clipboard, symbol: "doc.on.clipboard.fill", title: "Copied", duration: .seconds(2)))
+            Activity(feature: .clipboard, symbol: "doc.on.clipboard.fill", title: "Copié", duration: .seconds(2)))
+    }
+
+    /// One file out of a group, on its own.
+    func pickFile(_ path: String) {
+        pasteboard.clearContents()
+        pasteboard.writeObjects([URL(filePath: path) as NSURL])
+        lastChange = pasteboard.changeCount
+        onPicked?()
+        onActivity?(
+            Activity(feature: .clipboard, symbol: "doc.on.clipboard.fill", title: "Copié", duration: .seconds(2)))
     }
 
     public func toggleFavorite(_ item: ClipItem) {

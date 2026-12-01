@@ -21,6 +21,10 @@ struct ClipboardView: View {
     /// How many cards the grid lays out; Show more adds a page.
     // ponytail: the bento grid isn't lazy, so it lays out a page at a time rather than all 200.
     @State private var shown = Self.page
+    @State private var filter = ClipFilter.all
+    /// File groups whose list is unfolded.
+    @State private var unfolded: Set<ClipItem.ID> = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let page = 60
 
     var body: some View {
@@ -52,7 +56,7 @@ struct ClipboardView: View {
     }
 
     private var history: some View {
-        let found = clipboard.search(query)
+        let found = clipboard.search(query).filter(filter.includes)
         return VStack(spacing: 6) {
             HStack(spacing: 6) {
                 ThemeSymbol("magnifyingglass").themeFont(.body, .caption).opacity(0.6)
@@ -67,15 +71,17 @@ struct ClipboardView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .themePlatter(0.1, in: RoundedRectangle(cornerRadius: 8))
+            filterRow
             if found.isEmpty {
                 FeatureUnavailableView(
                     symbol: "doc.on.clipboard", title: clipboard.items.isEmpty ? "Rien de copié" : "Aucun résultat",
                     message: clipboard.items.isEmpty ? "Copie quelque chose, il apparaîtra ici." : "Essaie d'autres mots.")
             } else {
                 ScrollView(.vertical) {
-                    BentoLayout(spacing: 8) {
-                        ForEach(found.prefix(shown)) { item in
-                            card(item).layoutValue(key: BentoSpan.self, value: span(item))
+                    BentoLayout(spacing: 8, minimumColumn: 200) {  // room for a card's buttons
+                        ForEach(Array(found.prefix(shown).enumerated()), id: \.element.id) { index, item in
+                            card(item, number: index < 9 && !selecting ? index + 1 : nil)
+                                .layoutValue(key: BentoSpan.self, value: span(item))
                         }
                     }
                     .padding(2)
@@ -89,6 +95,45 @@ struct ClipboardView: View {
             }
             if !clipboard.items.isEmpty { footer(found) }
         }
+        .background { numberKeys(found) }
+    }
+
+    /// The kinds to narrow the history to.
+    private var filterRow: some View {
+        HStack(spacing: 4) {
+            ForEach(ClipFilter.allCases) { kind in
+                let chosen = filter == kind
+                Button {
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.1)) { filter = kind }
+                    shown = Self.page
+                } label: {
+                    Text(kind.title)
+                        .themeFont(.body, size: 11, weight: chosen ? .semibold : .medium)
+                        .padding(.horizontal, 10)
+                        .frame(height: 22)
+                        .foregroundStyle(chosen ? ThemeStyle.themeAccent : .themeInk.opacity(0.65))
+                        .background { Capsule().fill(.themeInk.opacity(chosen ? 0.12 : 0.04)) }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PlayerPressStyle(diameter: 0))
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// While the tab has the keyboard: ⌘1 to ⌘9 copy the first cards, and ⌥⌘ pastes them.
+    private func numberKeys(_ found: [ClipItem]) -> some View {
+        ZStack {
+            ForEach(Array(found.prefix(9).enumerated()), id: \.element.id) { index, item in
+                let key = KeyEquivalent(Character("\(index + 1)"))
+                Button("") { clipboard.pick(item) }.keyboardShortcut(key, modifiers: .command)
+                Button("") { clipboard.paste(item) }.keyboardShortcut(key, modifiers: [.command, .option])
+            }
+        }
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// How many are ticked or kept, and at the bottom right, Select and Clear, or while selecting,
@@ -187,49 +232,61 @@ struct ClipboardView: View {
             else { return 1 }
             return size.width / size.height >= 1.6 ? 2 : 1
         case .text: return item.text.count > 140 ? 2 : 1
-        case .link, .files: return 1
+        case .link: return 1
+        case .files: return unfolded.contains(item.id) ? 2 : 1
         }
     }
 
     /// One thing copied as a card: its kind and favorite star at the top, then what it holds (an
     /// image at the card's width, text wrapping down), and where it came from. A card is as tall as
     /// what it holds, up to a limit; a color given to a card fills it.
-    private func card(_ item: ClipItem) -> some View {
+    private func card(_ item: ClipItem, number: Int?) -> some View {
         let ticked = selected.contains(item.id)
         let shape = RoundedRectangle(
             cornerRadius: theme.controls?.radius.map { CGFloat($0) } ?? 12, style: .continuous)
+        let rounded = RoundedRectangle(cornerRadius: 10, style: .continuous)
         let tint = item.color.flatMap(ClipColor.init(rawValue:))?.color(dark: theme.appearance == .dark)
-        return Button {
+        let card = theme.surface.pattern?.kind == .topo ? AnyShape(rounded) : AnyShape(shape)
+        return VStack(alignment: .leading, spacing: 8) {
+            Button {
+                if !selecting {
+                    // ⌥-click pastes straight into the app in front.
+                    NSEvent.modifierFlags.contains(.option) ? clipboard.paste(item) : clipboard.pick(item)
+                } else if ticked {
+                    selected.remove(item.id)
+                } else {
+                    selected.insert(item.id)
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    cardHeader(item, ticked: ticked, number: number)
+                    content(item)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    Text(detail(item))
+                        .themeFont(.body, .caption2)
+                        .foregroundStyle(.themeInk.opacity(0.55))
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(CardPress())
+            .help(selecting ? (ticked ? "Désélectionner" : "Sélectionner") : tooltip(item))
             if !selecting {
-                clipboard.pick(item)
-            } else if ticked {
-                selected.remove(item.id)
-            } else {
-                selected.insert(item.id)
+                actions(item)
+                if unfolded.contains(item.id), item.paths.count > 1 { fileList(item) }
             }
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                cardHeader(item, ticked: ticked)
-                content(item)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                Text(detail(item))
-                    .themeFont(.body, .caption2)
-                    .foregroundStyle(.themeInk.opacity(0.55))
-                    .lineLimit(1)
-            }
-            .padding(9)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background {
-                if let tint { shape.fill(tint) }
-            }
-            .themePlatter(tint == nil ? (ticked ? 0.16 : 0.08) : 0, in: shape)
-            .overlay {
-                if ticked { shape.strokeBorder(theme.color(.accent), lineWidth: 2) }
-            }
-            .contentShape(shape)
         }
-        .buttonStyle(.plain)
-        .help(selecting ? (ticked ? "Désélectionner" : "Sélectionner") : "Recopier")
+        .padding(9)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background {
+            if let tint { card.fill(tint) } else { card.fill(.themeInk.opacity(ticked ? 0.13 : 0.06)) }
+        }
+        .overlay {
+            card.stroke(ticked ? theme.color(.accent) : theme.color(.ink).opacity(0.08), lineWidth: ticked ? 2 : 1)
+        }
+        // Dragged out of the notch, a card drops what it holds into another app.
+        .onDrag { dragged(item) }
         .contextMenu {
             Button("Copier") { clipboard.pick(item) }
             Button(item.favorite ? "Retirer des favoris" : "Ajouter aux favoris") { clipboard.toggleFavorite(item) }
@@ -255,12 +312,121 @@ struct ClipboardView: View {
         .accessibilityAction(named: "Supprimer") { delete(item) }
     }
 
+    /// What can be done with a card, by what it holds.
+    private func actions(_ item: ClipItem) -> some View {
+        HStack(spacing: 5) {
+            switch item.kind {
+            case .link:
+                action("doc.on.doc", "Copier") { clipboard.pick(item) }
+                action("safari", "Ouvrir", prominent: true) { clipboard.open(item) }
+            case .files:
+                if item.imageFilePath != nil {
+                    action("photo", "Image", prominent: clipboard.imageFileChoice == .image) {
+                        clipboard.pick(item, as: .image)
+                    }
+                    .help("Recopier l'image elle-même")
+                    action("doc", "Fichier", prominent: clipboard.imageFileChoice == .file) {
+                        clipboard.pick(item, as: .file)
+                    }
+                    .help("Recopier le fichier")
+                } else {
+                    action("doc.on.doc", item.paths.count > 1 ? "Tout copier" : "Copier") {
+                        clipboard.pick(item, as: .file)
+                    }
+                }
+                action("folder", nil) { clipboard.reveal(item.existingFiles) }
+                    .help(item.existingFiles.isEmpty ? "Introuvable : déplacé ou supprimé" : "Afficher dans le Finder")
+                    .disabled(item.existingFiles.isEmpty)
+                if item.paths.count > 1 {
+                    action(unfolded.contains(item.id) ? "chevron.up" : "list.bullet", nil) {
+                        withAnimation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.1)) {
+                            unfolded.formSymmetricDifference([item.id])
+                        }
+                    }
+                    .help(unfolded.contains(item.id) ? "Replier la liste" : "Voir les fichiers un par un")
+                }
+            case .image, .text:
+                action("doc.on.doc", "Copier") { clipboard.pick(item) }
+            }
+            Spacer(minLength: 0)
+            action("arrow.down.doc", nil) { clipboard.paste(item) }
+                .help("Coller directement dans l'app au premier plan (⌥-clic). Demande l'accès Accessibilité.")
+        }
+    }
+
+    private func action(
+        _ symbol: String, _ title: String?, prominent: Bool = false, perform: @escaping () -> Void
+    ) -> some View {
+        Button(action: perform) {
+            HStack(spacing: 4) {
+                Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+                if let title {
+                    Text(title).themeFont(.body, size: 10.5, weight: .semibold).lineLimit(1).fixedSize()
+                }
+            }
+            .padding(.horizontal, title == nil ? 0 : 8)
+            .frame(minWidth: 24, minHeight: 22)
+            .foregroundStyle(prominent ? ThemeStyle.themeOnAccent : .themeInk)
+            .background {
+                Capsule().fill(prominent ? ThemeStyle.themeAccent : .themeInk.opacity(0.1))
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PlayerPressStyle(diameter: 0))
+        .accessibilityLabel(title ?? symbol)
+    }
+
+    /// The group's files, each to copy or show on its own.
+    private func fileList(_ item: ClipItem) -> some View {
+        VStack(spacing: 2) {
+            ForEach(item.paths, id: \.self) { path in
+                let here = FileManager.default.fileExists(atPath: path)
+                HStack(spacing: 7) {
+                    FilePreview(path: path, side: 18)
+                    Text(URL(filePath: path).lastPathComponent)
+                        .themeFont(.body, size: 11)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 4)
+                    if here {
+                        action("doc.on.doc", nil) { clipboard.pickFile(path) }.help("Copier ce fichier seul")
+                        action("folder", nil) { clipboard.reveal([URL(filePath: path)]) }.help("Afficher dans le Finder")
+                    } else {
+                        Text("Introuvable").themeFont(.body, size: 10).foregroundStyle(.themeSecondary)
+                    }
+                }
+                .padding(.vertical, 1)
+            }
+        }
+        .transition(.opacity)
+    }
+
+    /// The whole text under the pointer, cut at a few hundred characters, and how to paste.
+    private func tooltip(_ item: ClipItem) -> String {
+        let text = item.kind == .image ? "Recopier l'image" : String(item.text.prefix(700))
+        return text + "\n\nClic : recopier · ⌥-clic : coller"
+    }
+
+    private func dragged(_ item: ClipItem) -> NSItemProvider {
+        switch item.kind {
+        case .text: NSItemProvider(object: item.text as NSString)
+        case .link: item.webAddress.map { NSItemProvider(object: $0 as NSURL) } ?? NSItemProvider(object: item.text as NSString)
+        case .files:
+            // One file drags as itself; a group drags its first (macOS takes one per card).
+            item.existingFiles.first.flatMap(NSItemProvider.init(contentsOf:)) ?? NSItemProvider()
+        case .image: clipboard.image(for: item).map { NSItemProvider(object: $0) } ?? NSItemProvider()
+        }
+    }
+
     /// The card's kind and age, and its star, or while selecting, its tick.
-    private func cardHeader(_ item: ClipItem, ticked: Bool) -> some View {
+    private func cardHeader(_ item: ClipItem, ticked: Bool, number: Int?) -> some View {
         HStack(spacing: 5) {
             ThemeSymbol(symbol(item)).themeFont(.body, size: 11).opacity(0.7)
             Text(kind(item)).themeFont(.body, size: 11, weight: .semibold)
             Spacer(minLength: 0)
+            if let number {
+                Text("⌘\(number)").themeFont(.mono, size: 9.5).foregroundStyle(.themeInk.opacity(0.4))
+            }
             if selecting {
                 ThemeSymbol(ticked ? "checkmark.circle.fill" : "circle")
                     .themeFont(.body, size: 13)
@@ -299,11 +465,20 @@ struct ClipboardView: View {
             }
         case .files:
             VStack(alignment: .leading, spacing: 6) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: item.paths.first ?? "/")).resizable()
-                    .frame(width: 34, height: 34)
-                Text(item.paths.map { URL(filePath: $0).lastPathComponent }.joined(separator: "\n"))
-                    .themeFont(.body, .callout)
-                    .lineLimit(4)
+                if item.paths.count > 1 {
+                    ClipFolder(paths: item.paths)
+                } else if let path = item.imageFilePath, let picture = FilePreview.thumbnail(path) {
+                    // A copied image file shows its picture first.
+                    Image(nsImage: picture).resizable().aspectRatio(contentMode: .fit)
+                        .frame(maxWidth: .infinity, maxHeight: 150)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                } else {
+                    FilePreview(path: item.paths.first ?? "/", side: 34)
+                }
+                Text(item.paths.prefix(3).map { URL(filePath: $0).lastPathComponent }.joined(separator: item.paths.count > 1 ? ", " : "\n"))
+                    .themeFont(.body, item.paths.count > 1 ? .caption : .callout)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
             }
         case .link:
             VStack(alignment: .leading, spacing: 4) {
@@ -359,6 +534,17 @@ struct ClipboardView: View {
     private func detail(_ item: ClipItem) -> String {
         let when = item.copied.formatted(.relative(presentation: .named))
         return [item.source, when].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// A card's give under a click.
+private struct CardPress: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.13), value: configuration.isPressed)
     }
 }
 

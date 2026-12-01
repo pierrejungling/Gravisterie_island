@@ -38,7 +38,8 @@ struct PlayerPressStyle: ButtonStyle {
                         .frame(width: diameter, height: diameter)
                 }
                 .background {
-                    if !reduceMotion {
+                    // A zero diameter keeps the give and the spring without wash or ring, for chips.
+                    if !reduceMotion, diameter > 0 {
                         Circle()
                             .stroke(.themeAccent, lineWidth: 1.5)
                             .frame(width: diameter, height: diameter)

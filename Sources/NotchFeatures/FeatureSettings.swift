@@ -178,6 +178,15 @@ private struct ClipboardSettings: View {
                     Button("Ouvrir la confidentialité") { NSWorkspace.shared.open(.privacySettings("Privacy_Pasteboard")) }
                 }
             }
+            Picker(
+                selection: Binding(get: { clipboard.imageFileChoice }, set: { clipboard.imageFileChoice = $0 })
+            ) {
+                Text("L'image").tag(ImageFileChoice.image)
+                Text("Le fichier").tag(ImageFileChoice.file)
+            } label: {
+                Text("Clic sur un fichier image")
+                Text("Ce qu'un clic recopie ; les deux boutons restent sur la carte.")
+            }
             LabeledContent(clipboard.items.count == 1 ? "1 item" : "\(clipboard.items.count) items") {
                 Button("Effacer l'historique", role: .destructive, action: clipboard.clear)
                     .disabled(clipboard.items.allSatisfy(\.favorite))
