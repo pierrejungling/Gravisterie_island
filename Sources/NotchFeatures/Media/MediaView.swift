@@ -32,16 +32,18 @@ struct MediaView: View {
     var body: some View {
         if let now = media.shown {
             VStack(spacing: 6) {
-                if media.sessions.count > 1 { SessionPicker(media: media) }
                 playing(now)
+                    .frame(maxHeight: .infinity)
                 if let notice = media.sessionNotice { SessionNotice(text: notice) }
+                if !media.sessions.isEmpty { SessionList(media: media) }
             }
             .background { glow }
         } else if media.sessions.count > 0 {
             // Nothing is the system's player, yet something can be picked.
             VStack(spacing: 6) {
-                SessionPicker(media: media)
                 idle
+                    .frame(maxHeight: .infinity)
+                SessionList(media: media)
             }
         } else {
             idle

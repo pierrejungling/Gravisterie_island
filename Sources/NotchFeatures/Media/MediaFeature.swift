@@ -102,6 +102,8 @@ public final class MediaFeature: NotchFeature {
     /// The app's output picker (the Sound tab's devices and volumes) for the app playing, by bundle
     /// identifier; nil where there's none.
     public var outputControl: ((String?) -> AnyView)?
+    /// Each app's mute and volume, shared with the Sound tab; nil while that tab is off.
+    public var appSound: AppSoundControl?
     /// Raised when the track changes while the notch shows something else.
     @ObservationIgnored public var onActivity: ((Activity) -> Void)?
     /// Keeps what's playing beside the closed notch; nil clears it.
@@ -645,6 +647,9 @@ public final class MediaFeature: NotchFeature {
         }
         return ""
     }
+
+    /// Play or pause one session from the list, whichever has the big player.
+    func playPause(_ session: MediaSession) { work(session, .togglePlayPause) }
 
     func open(_ session: MediaSession) {
         guard let url = session.appURL else { return }

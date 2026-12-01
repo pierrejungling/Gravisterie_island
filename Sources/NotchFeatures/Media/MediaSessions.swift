@@ -87,6 +87,29 @@ public struct MediaSession: Decodable, Identifiable, Hashable, Sendable {
     }
 }
 
+/// One app's sound, as the Sound tab keeps it: Media works the very same mute and volume, so a
+/// change in one shows in the other. Apps are named by bundle identifier.
+public struct AppSoundControl {
+    public var isMuted: @MainActor (String) -> Bool
+    public var level: @MainActor (String) -> Double
+    public var toggleMute: @MainActor (String) -> Void
+    public var setLevel: @MainActor (Double, String) -> Void
+    /// Muting or turning down needs macOS's permission to record system audio, and it's missing.
+    public var needsPermission: @MainActor () -> Bool
+
+    public init(
+        isMuted: @escaping @MainActor (String) -> Bool, level: @escaping @MainActor (String) -> Double,
+        toggleMute: @escaping @MainActor (String) -> Void, setLevel: @escaping @MainActor (Double, String) -> Void,
+        needsPermission: @escaping @MainActor () -> Bool
+    ) {
+        self.isMuted = isMuted
+        self.level = level
+        self.toggleMute = toggleMute
+        self.setLevel = setLevel
+        self.needsPermission = needsPermission
+    }
+}
+
 /// Runs the bundled NowPlayingSessions helper once. It only reads.
 struct SessionsHelper: Sendable {
     let script: URL

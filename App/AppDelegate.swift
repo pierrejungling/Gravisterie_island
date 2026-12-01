@@ -368,6 +368,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             mixer.isEnabled = preferences.isEnabled(.sound)
             media.outputControl =
                 preferences.isEnabled(.sound) ? { [mixer] in AnyView(MediaOutputView(mixer: mixer, appID: $0)) } : nil
+            media.appSound =
+                preferences.isEnabled(.sound)
+                ? AppSoundControl(
+                    isMuted: { [mixer] in mixer.isMuted($0) }, level: { [mixer] in mixer.level(of: $0) },
+                    toggleMute: { [mixer] in mixer.toggleMute($0) },
+                    setLevel: { [mixer] in mixer.setLevel($0, of: $1) },
+                    needsPermission: { [mixer] in mixer.needsPermission }) : nil
         #endif
         preferences.showsVolume ? volume.start() : volume.stop()
         preferences.showsBattery ? battery.start() : battery.stop()
