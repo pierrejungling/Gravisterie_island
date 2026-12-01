@@ -259,7 +259,8 @@ struct FeatureSnapshotTests {
     @Test func sensorsWithLiveReadings() async throws {
         let sensors = SensorsFeature()
         sensors.phase = .foreground
-        try await Task.sleep(for: .seconds(7))
+        // It reads every two seconds; under a busy test run, give it time to get there.
+        for _ in 0..<60 where sensors.history.count < 4 { try await Task.sleep(for: .milliseconds(500)) }
         #expect(sensors.history.count >= 2, "it reads while its tab is on screen")
         try render(sensors.view, name: "sensors", settles: true)
         try render(sensors.view, name: "sensors-wide", size: CGSize(width: 640, height: 240), settles: true)
