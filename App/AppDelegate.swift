@@ -269,6 +269,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         coordinator.start()
+        #if !APP_STORE
+            PreferredMicrophone.shared.start()  // whether or not the Sound tab is on
+        #endif
         self.coordinator = coordinator
         pendingMessages.forEach(showInNotch)
         pendingMessages = []

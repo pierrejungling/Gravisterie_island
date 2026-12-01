@@ -240,6 +240,7 @@ public final class Mixer {
     /// Makes `device` the Mac's output or input, as picking it in Control Center does.
     public func choose(_ device: SoundDevice, for direction: SoundDirection) {
         guard live, device.id != devices[direction] else { return }
+        if direction == .input { PreferredMicrophone.shared.userPicked(uid: device.uid) }
         AudioObjectID.system.write(direction.defaultDevice, device.id)
     }
 

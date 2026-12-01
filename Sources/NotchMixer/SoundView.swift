@@ -324,6 +324,28 @@ private struct MasterSection: View {
                                 DeviceButton(
                                     device: item, current: item.id == current, details: details, selection: selection
                                 ) { mixer.choose(item, for: direction) }
+                                .overlay(alignment: .trailing) {
+                                    if direction == .input, item.name == PreferredMicrophone.shared.preferred?.name {
+                                        Image(systemName: "pin.fill")
+                                            .font(.system(size: 8, weight: .bold))
+                                            .foregroundStyle(
+                                                item.id == current && theme.selectsOnAccent
+                                                    ? ThemeStyle.themeOnAccent : .themeAccent)
+                                            .padding(.trailing, 5)
+                                            .help("Micro gardé : il redevient l'entrée du Mac dès qu'il est branché")
+                                    }
+                                }
+                                .contextMenu {
+                                    if direction == .input {
+                                        if item.name == PreferredMicrophone.shared.preferred?.name {
+                                            Button("Ne plus imposer ce micro") { PreferredMicrophone.shared.choose(nil) }
+                                        } else {
+                                            Button("Toujours utiliser ce micro") {
+                                                PreferredMicrophone.shared.choose(.init(uid: item.uid, name: item.name))
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -893,6 +915,21 @@ private struct MixerSettings: View {
     let mixer: Mixer
 
     var body: some View {
+        let microphones = PreferredMicrophone.shared
+        Picker(
+            selection: Binding(
+                get: { microphones.preferred?.name ?? "" },
+                set: { name in microphones.choose(microphones.inputs.first { $0.name == name }) })
+        ) {
+            Text("Laisser macOS choisir").tag("")
+            ForEach(microphones.inputs, id: \.self) { Text($0.name).tag($0.name) }
+            if let kept = microphones.preferred, !microphones.inputs.contains(where: { $0.name == kept.name }) {
+                Text("\(kept.name) (débranché)").tag(kept.name)
+            }
+        } label: {
+            Text("Micro à garder")
+            Text("Il redevient l'entrée du Mac dès qu'il est branché, même après un redémarrage ou une veille.")
+        }
         LabeledContent {
             Button("Tout réinitialiser") { mixer.resetAll() }
                 .disabled(mixer.levels.isEmpty && mixer.muted.isEmpty)
