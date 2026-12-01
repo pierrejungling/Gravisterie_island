@@ -51,6 +51,22 @@ struct PrinterPill: View {
         .frame(width: 14, height: 14)
     }
 
+    /// The island's whole print: the ring in Bambu's green, the maker's mark small inside it.
+    var markedRing: some View {
+        let level = min(max(activity.level ?? 0, 0), 1)
+        return ZStack {
+            Circle().stroke(tint.opacity(0.28), lineWidth: 2.6)
+            Circle().trim(from: 0, to: level)
+                .stroke(tint, style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            BambuMark().fill(.white).frame(width: 6.5, height: 8.5)
+        }
+        .frame(width: 19, height: 19)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: level)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(["Imprimante", activity.title].joined(separator: ", "))
+    }
+
     var body: some View {
         HStack(spacing: 7) {
             BambuMark().fill(.white).frame(width: 11, height: 14)

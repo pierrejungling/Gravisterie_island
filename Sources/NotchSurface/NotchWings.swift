@@ -45,6 +45,7 @@ struct WingLayout: Equatable {
             layout = measured(shown, compact)
             layout.hidden = ordered.count - shown.count
             layout.right += moreWidth + spacing
+            if compact { layout.left = max(layout.left, layout.right); layout.right = layout.left }
         }
         return layout
     }
@@ -54,10 +55,22 @@ struct WingLayout: Equatable {
         let items = activities.map {
             Item(
                 activity: $0, glyph: glyph(of: $0, compact: compact),
-                reading: compact ? compactReading(of: $0) : reading(of: $0, full: single))
+                reading: compact ? 0 : reading(of: $0, full: single))
         }
         var layout = WingLayout(items: items)
         layout.compact = compact
+        if compact {
+            // One mark per activity, shared out around the camera: the first at the left, the next
+            // at the right, and so on.
+            func side(_ parity: Int) -> CGFloat {
+                let widths = items.indices.filter { $0 % 2 == parity }.map { items[$0].glyph }
+                return widths.reduce(0, +) + spacing * CGFloat(max(widths.count - 1, 0)) + outer + inner
+            }
+            let wide = max(side(0), side(1))
+            layout.left = wide
+            layout.right = wide
+            return layout
+        }
         func total(_ widths: [CGFloat]) -> CGFloat {
             let used = widths.filter { $0 > 0 }
             return used.reduce(0, +) + spacing * CGFloat(max(used.count - 1, 0))
@@ -70,17 +83,10 @@ struct WingLayout: Equatable {
 
     static func glyph(of activity: Activity, compact: Bool = false) -> CGFloat {
         if NotchMetrics.isMusic(activity) { return compact ? 22 : 20 }
+        if compact, NotchMetrics.isPrint(activity) { return 19 }
         if NotchMetrics.isPrint(activity) { return 12 }
         if NotchMetrics.isAgent(activity) { return 13 }
         return activity.artwork != nil ? 18 : 14
-    }
-
-    /// On an island each activity keeps one small mark at the right of the camera, or none.
-    static func compactReading(of activity: Activity) -> CGFloat {
-        if NotchMetrics.isMusic(activity) { return 0 }
-        if NotchMetrics.isPrint(activity) { return 14 }
-        if NotchMetrics.isAgent(activity) { return ClaudePill.mood(of: activity) == .working ? 0 : 13 }
-        return reading(of: activity, full: false)
     }
 
     private static func text(_ string: String?, _ size: CGFloat, _ weight: NSFont.Weight) -> CGFloat {
@@ -126,6 +132,47 @@ struct NotchWings: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        if layout.compact { compactBody } else { wideBody }
+    }
+
+    /// An island's wings: each activity one small mark, alternately left and right of the camera,
+    /// each half hugging the camera and the two as wide as each other.
+    private var compactBody: some View {
+        let several = layout.items.count > 1
+        func marks(_ parity: Int) -> some View {
+            HStack(spacing: WingLayout.spacing) {
+                ForEach(layout.items.indices.filter { $0 % 2 == parity }, id: \.self) { index in
+                    interactive(layout.items[index].activity, several) { mark(layout.items[index].activity) }
+                }
+                if parity == 1, layout.hidden > 0 {
+                    Text("+\(layout.hidden)").font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+            }
+        }
+        return HStack(spacing: 0) {
+            marks(0).padding(.trailing, WingLayout.inner).frame(width: layout.left, alignment: .trailing)
+            Color.clear.frame(width: housing)
+            marks(1).padding(.leading, WingLayout.inner).frame(width: layout.right, alignment: .leading)
+        }
+        .foregroundStyle(.white)
+        .animation(reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.15), value: layout.items.map(\.activity.feature))
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func mark(_ activity: Activity) -> some View {
+        if NotchMetrics.isMusic(activity) {
+            MusicPill(activity: activity).bars
+        } else if NotchMetrics.isPrint(activity) {
+            PrinterPill(activity: activity).markedRing
+        } else if NotchMetrics.isAgent(activity) {
+            ClaudePill(activity: activity).liveMark
+        } else {
+            glyph(activity)
+        }
+    }
+
+    @ViewBuilder private var wideBody: some View {
         let several = layout.items.count > 1
         HStack(spacing: 0) {
             HStack(spacing: WingLayout.spacing) {

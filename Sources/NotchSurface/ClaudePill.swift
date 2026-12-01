@@ -85,6 +85,20 @@ struct ClaudePill: View {
         }
     }
 
+    /// The island's whole status: the spark alone, alive while it works, amber and breathing when
+    /// it needs you, green when it's done.
+    @ViewBuilder var liveMark: some View {
+        switch Self.mood(of: activity) {
+        case .working: ClaudeSpinner().frame(width: 14, height: 14)
+        case .waiting:
+            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduceMotion)) { timeline in
+                let phase = reduceMotion ? 1 : (sin(timeline.date.timeIntervalSinceReferenceDate * 3.2) + 1) / 2
+                ClaudeMark().fill(Self.amber).frame(width: 14, height: 14).opacity(0.55 + 0.45 * phase)
+            }
+        case .done: ClaudeMark().fill(PrinterPill.green).frame(width: 14, height: 14)
+        }
+    }
+
     /// An amber dot that breathes, so a question doesn't go unseen.
     var beacon: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduceMotion)) { timeline in
