@@ -203,7 +203,13 @@ struct MixerDecisionTests {
     @Test func halfwayIsAQuarterOfTheLoudness() {
         #expect(Mixer.gain(level: 0.5, muted: false) == 0.25)
         #expect(Mixer.gain(level: 1, muted: true) == 0)
-        #expect(Mixer.gain(level: 2, muted: false) == 1)
+        #expect(Mixer.gain(level: 2, muted: false) == 2 && Mixer.gain(level: 3, muted: false) == 2)
+        #expect(Mixer.gain(level: 1.5, muted: false) == 1.5)
+        #expect(Mixer.mode(level: 1.5, muted: false, device: 7) == .mix(device: 7))
+        #expect(AppTap.eased(0.5) == 0.5 && AppTap.eased(-0.8) == -0.8)
+        for loud in [Float(0.9), 1.4, 2, 10] {
+            #expect(AppTap.eased(loud) <= 1 && AppTap.eased(loud) > 0.8 && AppTap.eased(-loud) == -AppTap.eased(loud))
+        }
     }
 
     @Test func helpersBelongToTheOutermostAppAndAppsToTheirOwnBundle() {

@@ -176,12 +176,16 @@ public final class Mixer {
         if case .route = failed[id] { true } else { false }
     }
 
-    /// Sets an app's volume, in whole percent; 100% hands the app back to its own volume.
+    /// How far an app can be turned up: twice its own volume.
+    public static let loudest = 2.0
+
+    /// Sets an app's volume, in whole percent, up to 200%; 100% hands the app back to its own
+    /// volume.
     public func setLevel(_ level: Double, of id: String) {
-        let level = (min(max(level, 0), 1) * 100).rounded() / 100
+        let level = (min(max(level, 0), Self.loudest) * 100).rounded() / 100
         guard level != self.level(of: id) else { return }
         let before = wantedMode(id)
-        levels[id] = level < 1 ? level : nil
+        levels[id] = level == 1 ? nil : level
         // Mid-drag only the gain moves; the tap changes when the level reaches 0 or 100%.
         if wantedMode(id) == before, isListening, failed[id] == nil {
             taps[id]?.gain = gain(of: id)
@@ -337,7 +341,7 @@ public final class Mixer {
         if muted || level <= 0 { return .silence }
         // Picked outputs call for a tap even at 100%.
         if !route.isEmpty { return .route(devices: route) }
-        guard level < 1, device != kAudioObjectUnknown else { return nil }
+        guard level != 1, device != kAudioObjectUnknown else { return nil }
         return .mix(device: device)
     }
 
@@ -366,8 +370,10 @@ public final class Mixer {
 
     /// The fader's position squared: halfway is a quarter of the loudness, about 12 dB down, which
     /// hearing takes as about half as loud.
+    /// Above 100% the amplification follows the fader itself: 200% is twice the signal, 6 dB more.
     nonisolated static func gain(level: Double, muted: Bool) -> Float {
-        muted ? 0 : Float(min(max(level, 0), 1) * min(max(level, 0), 1))
+        let level = min(max(level, 0), 2)
+        return muted ? 0 : Float(level > 1 ? level : level * level)
     }
 
     /// The output an app plays on, from the devices its playing processes use: the Mac's own output

@@ -87,6 +87,18 @@ public struct SoundView: View {
         return name
     }
 
+    /// Above 100%, the amplified part shows in amber.
+    static let boost = Color(red: 1.0, green: 0.72, blue: 0.25)
+
+    /// A drag near 100% settles on it, on a fader that goes beyond.
+    static func settled(_ level: Double, top: Double) -> Double {
+        top > 1 && abs(level - 1) < 0.04 ? 1 : level
+    }
+
+    static func percentInk(_ level: Double, muted: Bool) -> AnyShapeStyle {
+        level > 1 && !muted ? AnyShapeStyle(boost) : AnyShapeStyle(ThemeStyle.themeSecondary)
+    }
+
     /// A speaker with as many waves as the level, like the volume in the closed notch.
     static func speaker(_ level: Double) -> String {
         switch level {
@@ -146,14 +158,17 @@ private struct ChannelStrip: View {
         VStack(spacing: slim ? 3 : 5) {
             icon(muted: muted)
             if names { name }
-            VerticalFader(level: level, muted: muted, enabled: true, reset: { mixer.setLevel(1, of: app.id) }) {
+            VerticalFader(
+                level: level, muted: muted, enabled: true, top: Mixer.loudest,
+                reset: { mixer.setLevel(1, of: app.id) }
+            ) {
                 mixer.setLevel($0, of: app.id)
             }
             if !slim {
                 Text(muted ? "Son coupé" : "\(percent)%")
                     .themeFont(.body, size: 10)
                     .monospacedDigit()
-                    .foregroundStyle(.themeSecondary)
+                    .foregroundStyle(SoundView.percentInk(level, muted: muted))
             }
             MuteKey(muted: muted, symbol: "speaker.wave.2.fill", mutedSymbol: "speaker.slash.fill") {
                 mixer.toggleMute(app.id)
@@ -523,6 +538,8 @@ private struct VerticalFader: View {
     let level: Double
     let muted: Bool
     let enabled: Bool
+    /// The level at the top of the travel; above 1 a mark shows where 100% is.
+    var top = 1.0
     var reset: (() -> Void)?
     let set: (Double) -> Void
 
@@ -535,7 +552,7 @@ private struct VerticalFader: View {
     var body: some View {
         GeometryReader { proxy in
             let travel = max(proxy.size.height - Self.cap.height, 1)
-            let shown = min(max(level, 0), 1)
+            let shown = min(max(level / top, 0), 1)
             ZStack(alignment: .bottom) {
                 if theme.appearance == .light, theme.faderCap == .outlined {
                     Ticks()
@@ -545,7 +562,9 @@ private struct VerticalFader: View {
                         .offset(x: 8)
                 }
                 track
+                if top > 1 { fullMark(travel) }
                 fill.frame(width: 4, height: Self.cap.height / 2 + shown * travel)
+                if level > 1, !muted { amplified(shown, travel) }
                 cap.frame(width: Self.cap.width, height: Self.cap.height).offset(y: -shown * travel)
             }
             .frame(width: Self.cap.width)
@@ -556,7 +575,8 @@ private struct VerticalFader: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
                         dragging = true
-                        set(min(max(1 - (drag.location.y - Self.cap.height / 2) / travel, 0), 1))
+                        let place = 1 - (drag.location.y - Self.cap.height / 2) / travel
+                        set(SoundView.settled(min(max(place, 0), 1) * top, top: top))
                     }
                     .onEnded { _ in dragging = false },
                 isEnabled: enabled
@@ -565,6 +585,19 @@ private struct VerticalFader: View {
         }
         .frame(minHeight: 24)
         .opacity(enabled ? 1 : 0.5)
+    }
+
+    /// Where the app's own volume is, on a fader that goes beyond it.
+    private func fullMark(_ travel: CGFloat) -> some View {
+        Capsule().fill(.themeInk.opacity(0.45)).frame(width: 12, height: 1.5)
+            .offset(y: -(travel / top + Self.cap.height / 2 - 0.75))
+    }
+
+    /// The part of the fill above 100%, in amber.
+    private func amplified(_ shown: Double, _ travel: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 2).fill(SoundView.boost)
+            .frame(width: 4, height: max(0, (shown - 1 / top) * travel))
+            .offset(y: -(travel / top + Self.cap.height / 2))
     }
 
     @ViewBuilder private var track: some View {
@@ -831,7 +864,7 @@ public struct MediaOutputView: View {
                         image: mixer.icon(for: app), title: app.name,
                         level: mixer.isMuted(app.id) ? 0 : mixer.level(of: app.id),
                         tint: mixer.tint(for: app) ?? theme.color(.ink),
-                        enabled: true
+                        enabled: true, top: Mixer.loudest
                     ) { mixer.setLevel($0, of: app.id) }
                 }
             }
@@ -851,12 +884,14 @@ private struct LevelSlider: View {
     let level: Double
     let tint: Color
     let enabled: Bool
+    let top: Double
     let set: (Double) -> Void
 
     init(
         symbol: String? = nil, image: NSImage? = nil, title: String, level: Double, tint: Color, enabled: Bool,
-        set: @escaping (Double) -> Void
+        top: Double = 1, set: @escaping (Double) -> Void
     ) {
+        self.top = top
         self.symbol = symbol
         self.image = image
         self.title = title
@@ -866,7 +901,7 @@ private struct LevelSlider: View {
         self.set = set
     }
 
-    private var percent: Int { Int((min(max(level, 0), 1) * 100).rounded()) }
+    private var percent: Int { Int((min(max(level, 0), top) * 100).rounded()) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -885,12 +920,20 @@ private struct LevelSlider: View {
                 Capsule()
                     .fill(.themeInk.opacity(0.12))
                     .overlay(alignment: .leading) {
-                        Capsule().fill(tint).frame(width: max(6, proxy.size.width * min(max(level, 0), 1)))
+                        Capsule().fill(level > 1 ? SoundView.boost : tint)
+                            .frame(width: max(6, proxy.size.width * min(max(level / top, 0), 1)))
+                    }
+                    .overlay(alignment: .leading) {
+                        if top > 1 {
+                            Rectangle().fill(.themeInk.opacity(0.5)).frame(width: 1.5)
+                                .offset(x: proxy.size.width / top)
+                        }
                     }
                     .contentShape(Capsule())
                     .gesture(
                         DragGesture(minimumDistance: 0).onChanged { drag in
-                            set(min(max(drag.location.x / max(proxy.size.width, 1), 0), 1))
+                            let place = min(max(drag.location.x / max(proxy.size.width, 1), 0), 1)
+                            set(SoundView.settled(place * top, top: top))
                         },
                         isEnabled: enabled)
             }
@@ -901,7 +944,7 @@ private struct LevelSlider: View {
         .accessibilityLabel(title)
         .accessibilityValue("\(percent)%")
         .accessibilityAdjustableAction { direction in
-            set(min(max(level + (direction == .increment ? 0.05 : -0.05), 0), 1))
+            set(min(max(level + (direction == .increment ? 0.05 : -0.05), 0), top))
         }
     }
 }

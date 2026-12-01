@@ -37,10 +37,11 @@ final class AppTap: @unchecked Sendable {
     let mode: Mode
     private(set) var processes: [AudioObjectID]
 
-    /// The app's gain, 0...1. The IO proc ramps to a new value over one buffer, so drags don't click.
+    /// The app's gain, 0...2: above 1 it's amplified, and the peaks eased. The IO proc ramps to a new
+    /// value over one buffer, so drags don't click.
     var gain: Float {
         get { state.pointee.gain }
-        set { state.pointee.gain = newValue.isFinite ? min(max(newValue, 0), 1) : 0 }
+        set { state.pointee.gain = newValue.isFinite ? min(max(newValue, 0), 2) : 0 }
     }
 
     /// IO cycles run so far; zero a while after starting means the IO proc never ran.
@@ -310,13 +311,25 @@ final class AppTap: @unchecked Sendable {
                         } else if from < channels {
                             sample = source[frame * channels + from]
                         }
-                        sample *= start + step * Float(frame)
+                        let gain = start + step * Float(frame)
+                        sample *= gain
+                        if gain > 1 { sample = eased(sample) }
                     }
                     target[frame * count + local] = sample.isFinite ? min(max(sample, -1), 1) : 0
                 }
             }
         }
         return first
+    }
+
+    /// Amplified peaks bend toward full scale instead of being cut flat, which would crackle.
+    /// Quieter samples, below `knee`, pass as they are.
+    static func eased(_ sample: Float) -> Float {
+        let knee: Float = 0.8
+        let size = abs(sample)
+        guard size > knee else { return sample }
+        let bent = knee + (1 - knee) * tanhf((size - knee) / (1 - knee))
+        return sample < 0 ? -bent : bent
     }
 
     private static func silence(_ buffers: UnsafeMutableAudioBufferListPointer) {
@@ -328,7 +341,7 @@ final class AppTap: @unchecked Sendable {
 /// pointer: no locks and no reference counting on the audio thread. Each field is one word, so
 /// either side sees the old value or the new one, never a mix.
 struct RenderState {
-    /// The app's gain, 0...1, set from the main actor.
+    /// The app's gain, 0...2, set from the main actor.
     var gain: Float = 1
     /// The gain the last buffer ended on; the next one ramps from it.
     var applied: Float = 1

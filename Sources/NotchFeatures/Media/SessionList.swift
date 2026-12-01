@@ -82,7 +82,7 @@ struct SessionList: View {
                 ) {
                     sound.toggleMute(session.app)
                 }
-                VolumeTrack(level: muted ? 0 : sound.level(session.app), name: session.name) { level in
+                VolumeTrack(level: muted ? 0 : sound.level(session.app), name: session.name, top: 2) { level in
                     if muted, level > 0 { sound.toggleMute(session.app) }
                     sound.setLevel(level, session.app)
                 }

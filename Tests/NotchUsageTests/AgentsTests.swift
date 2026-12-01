@@ -278,6 +278,10 @@ struct AgentPillTests {
         #expect(show(all, unseen: ["d"])?.symbol == "hand.raised.fill")
         #expect(show(Array(all.dropFirst()), unseen: ["d"])?.caption == "Terminé")
         #expect(show(Array(all.dropFirst()))?.symbol == "ellipsis")
+        let began = now - 90
+        let timed = AgentsFeature.status(
+            in: [session("w", .working)], unseen: [], showsWorking: true, now: now, started: ["w": began])
+        #expect(timed?.since == began, "the pill counts from the start of the turn")
         #expect(show([session("d", .done)]) == nil, "nothing going on, nothing shown")
         #expect(show([session("w", .working)], working: false) == nil)
         #expect(show([session("w", .working, age: 3 * 3600)]) == nil)

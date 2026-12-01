@@ -149,6 +149,8 @@ public final class AgentsFeature: NotchFeature {
     @ObservationIgnored private var shownWaiting: Activity?
     /// Sessions that finished and haven't been looked at, with when their notice runs out.
     @ObservationIgnored private var unseen: [String: Date] = [:]
+    /// When each session now at work began its turn; a question along the way doesn't restart it.
+    @ObservationIgnored private var started: [String: Date] = [:]
     @ObservationIgnored private var expiry: Task<Void, Never>?
     @ObservationIgnored private var activation: NSObjectProtocol?
     /// How long "Terminé" waits to be seen, and how long it shows when its app is already in front.
@@ -231,6 +233,7 @@ public final class AgentsFeature: NotchFeature {
             sessions = []
             events = []
             unseen = [:]
+            started = [:]
             expiry?.cancel()
             if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
             activation = nil
@@ -291,6 +294,8 @@ public final class AgentsFeature: NotchFeature {
         record(found, since: before, now: now)
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         unseen = unseen.filter { id, _ in found.contains { $0.id == id && $0.state == .done } }
+        started = Dictionary(
+            uniqueKeysWithValues: found.filter { $0.state != .done }.map { ($0.id, started[$0.id] ?? $0.updated) })
         if announcing, announcesDone {
             // Only a session seen working finishes; one found already done is old news.
             for session in found where session.state == .done {
@@ -320,7 +325,7 @@ public final class AgentsFeature: NotchFeature {
         unseen = unseen.filter { $0.value > now }
         showWaiting(
             Self.status(
-                in: sessions, unseen: Set(unseen.keys), showsWorking: showsWorking, now: now))
+                in: sessions, unseen: Set(unseen.keys), showsWorking: showsWorking, now: now, started: started))
         expiry?.cancel()
         guard let next = unseen.values.min() else { return }
         expiry = Task { [weak self] in
@@ -370,9 +375,10 @@ public final class AgentsFeature: NotchFeature {
 
     /// What the closed notch keeps showing: a question first, then a result not yet seen, then
     /// work under way; with none of those, nothing.
-    static func status(in sessions: [AgentSession], unseen: Set<String>, showsWorking: Bool, now: Date)
-        -> Activity?
-    {
+    static func status(
+        in sessions: [AgentSession], unseen: Set<String>, showsWorking: Bool, now: Date,
+        started: [String: Date] = [:]
+    ) -> Activity? {
         if let waiting = waiting(in: sessions) { return waiting }
         if let done = sessions.first(where: { unseen.contains($0.id) }) {
             return Activity(
@@ -383,7 +389,9 @@ public final class AgentsFeature: NotchFeature {
                 $0.state == .working && now.timeIntervalSince($0.updated) < workingGoesQuiet
             })
         else { return nil }
-        return Activity(feature: .agents, symbol: "ellipsis", title: working.project, duration: .zero)
+        return Activity(
+            feature: .agents, symbol: "ellipsis", title: working.project, duration: .zero,
+            since: started[working.id] ?? working.updated)
     }
 
     private func showWaiting(_ activity: Activity?) {

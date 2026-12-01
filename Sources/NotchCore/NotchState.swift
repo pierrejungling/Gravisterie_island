@@ -85,10 +85,12 @@ public struct Activity: Hashable, Sendable {
     public var detail: String?
     /// A word for how things stand, such as a print's "Téléchargement".
     public var caption: String?
+    /// When what the activity follows began, for a pill that counts up from it.
+    public var since: Date?
 
     public init(
         feature: FeatureID?, symbol: String, title: String, level: Double? = nil, duration: Duration,
-        countdown: Date? = nil, artwork: Data? = nil, detail: String? = nil, caption: String? = nil
+        countdown: Date? = nil, artwork: Data? = nil, detail: String? = nil, caption: String? = nil, since: Date? = nil
     ) {
         self.feature = feature
         self.symbol = symbol
@@ -99,6 +101,7 @@ public struct Activity: Hashable, Sendable {
         self.artwork = artwork
         self.detail = detail
         self.caption = caption
+        self.since = since
     }
 }
 

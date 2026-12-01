@@ -3,8 +3,8 @@ import AppKit
 import NotchCore
 import SwiftUI
 
-/// What a coding agent is up to, said as quietly as it can be: while it works, its mark and three
-/// small dots; when it needs the user, an amber "Action requise"; when it's done, "Terminé" with a
+/// What a coding agent is up to, said as quietly as it can be: while it works, its mark and how
+/// long it has been at it; when it needs the user, an amber "Action requise"; when it's done, "Terminé" with a
 /// green tick. With nothing going on, there's no pill at all.
 struct ClaudePill: View {
     let activity: Activity
@@ -23,7 +23,8 @@ struct ClaudePill: View {
 
     /// Working takes as little room as it can; the others need their word.
     static func width(of activity: Activity) -> CGFloat {
-        guard mood(of: activity) != .working, let word = activity.caption else { return 60 }
+        // Working: room for hours, so the pill doesn't change width as time passes.
+        guard mood(of: activity) != .working, let word = activity.caption else { return 84 }
         let font = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
         return ((word as NSString).size(withAttributes: [.font: font]).width * 1.04).rounded(.up) + 58
     }
@@ -38,7 +39,7 @@ struct ClaudePill: View {
             switch mood {
             case .working:
                 Spacer(minLength: 0)
-                dots
+                elapsed
             case .waiting:
                 word(Self.amber)
                 Spacer(minLength: 0)
@@ -70,17 +71,17 @@ struct ClaudePill: View {
             .transition(.opacity)
     }
 
-    /// A slow wave, quiet enough to sit at the edge of the eye.
-    private var dots: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 12, paused: reduceMotion)) { timeline in
-            let time = timeline.date.timeIntervalSinceReferenceDate
-            HStack(spacing: 3) {
-                ForEach(0..<3, id: \.self) { index in
-                    Circle().fill(.white)
-                        .frame(width: 3.5, height: 3.5)
-                        .opacity(reduceMotion ? 0.6 : 0.3 + 0.5 * max(0, sin(time * 4 - Double(index) * 0.9)))
-                }
-            }
+    /// The time on this turn, counting up. Digits of one width, so it ticks without moving; no
+    /// other motion, to sit at the edge of the eye.
+    @ViewBuilder private var elapsed: some View {
+        if let since = activity.since {
+            Text(timerInterval: since...Date.distantFuture, countsDown: false)
+                .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(0.75))
+                .lineLimit(1)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 

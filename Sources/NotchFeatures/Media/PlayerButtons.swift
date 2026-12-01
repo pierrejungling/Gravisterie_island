@@ -106,6 +106,8 @@ struct VolumeTrack: View {
     let level: Double
     let name: String
     var width: CGFloat = 82
+    /// The level at the end of the track: 2 for an app that can be amplified.
+    var top = 1.0
     let set: (Double) -> Void
 
     @Environment(\.theme) private var theme
@@ -114,13 +116,18 @@ struct VolumeTrack: View {
     @State private var dragging = false
 
     var body: some View {
-        let value = min(max(level, 0), 1)
+        let value = min(max(level / top, 0), 1)
         let active = hovered || dragging
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(.themeInk.opacity(0.18)).frame(height: active ? 6 : 4)
-                Capsule().fill(theme.color(.accent))
+                Capsule().fill(level > 1 ? Color(red: 1.0, green: 0.72, blue: 0.25) : theme.color(.accent))
                     .frame(width: max(0, proxy.size.width * value), height: active ? 6 : 4)
+                if top > 1 {
+                    // Where the app's own volume is.
+                    Capsule().fill(.themeInk.opacity(0.5)).frame(width: 1.5, height: 9)
+                        .offset(x: proxy.size.width / top - 0.75)
+                }
                 Circle().fill(.white)
                     .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
                     .frame(width: 11, height: 11)
@@ -134,7 +141,9 @@ struct VolumeTrack: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
                         dragging = true
-                        set(min(max(drag.location.x / max(proxy.size.width, 1), 0), 1))
+                        let level = min(max(drag.location.x / max(proxy.size.width, 1), 0), 1) * top
+                        // Near 100% it settles there.
+                        set(top > 1 && abs(level - 1) < 0.04 ? 1 : level)
                     }
                     .onEnded { _ in dragging = false })
         }
@@ -143,11 +152,11 @@ struct VolumeTrack: View {
         .animation(dragging || reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.15), value: value)
         .animation(.easeOut(duration: 0.14), value: active)
         .onHover { hovered = $0 }
-        .help("Volume de \(name) : \(Int((value * 100).rounded())) %")
+        .help("Volume de \(name) : \(Int((level * 100).rounded())) %")
         .accessibilityElement()
         .accessibilityLabel("Volume de \(name)")
-        .accessibilityValue("\(Int((value * 100).rounded())) %")
-        .accessibilityAdjustableAction { set(min(max(value + ($0 == .increment ? 0.1 : -0.1), 0), 1)) }
+        .accessibilityValue("\(Int((level * 100).rounded())) %")
+        .accessibilityAdjustableAction { set(min(max(level + ($0 == .increment ? 0.1 : -0.1), 0), top)) }
     }
 }
 
@@ -172,7 +181,7 @@ struct PlayerVolume: View {
             .buttonStyle(PlayerPressStyle(diameter: 28))
             .help(muted ? "Remettre le son" : "Couper le son")
             .accessibilityLabel(muted ? "Remettre le son" : "Couper le son")
-            VolumeTrack(level: level, name: "la lecture affichée", width: 170) { new in
+            VolumeTrack(level: level, name: "la lecture affichée", width: 170, top: 2) { new in
                 if muted, new > 0 { sound.toggleMute(app) }
                 sound.setLevel(new, app)
             }
