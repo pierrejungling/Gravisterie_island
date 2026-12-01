@@ -395,11 +395,11 @@ struct PrompterView: View {
         switch problem {
         case .microphone:
             banner(
-                "Microphone access is off. Allow ILoveNotch in Privacy & Security, or use Scroll.",
+                "Microphone access is off. Allow Gravisterie Island in Privacy & Security, or use Scroll.",
                 fix: ("Ouvrir les réglages", { NSWorkspace.shared.open(.privacySettings("Privacy_Microphone")) }))
         case .speechRecognition:
             banner(
-                "Speech Recognition is off. Allow ILoveNotch in Privacy & Security, or use Scroll or Words.",
+                "Speech Recognition is off. Allow Gravisterie Island in Privacy & Security, or use Scroll or Words.",
                 fix: ("Ouvrir les réglages", { NSWorkspace.shared.open(.privacySettings("Privacy_SpeechRecognition")) }))
         case .message(let message):
             banner(message, fix: nil)

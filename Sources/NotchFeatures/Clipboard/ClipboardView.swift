@@ -32,8 +32,8 @@ struct ClipboardView: View {
                 action: (label: "Activer", perform: clipboard.startRecording))
         } else if clipboard.access == .asks || clipboard.access == .denied {
             FeatureUnavailableView(
-                symbol: "lock", title: "Let ILoveNotch read what you copy",
-                message: "Dans Réglages Système › Confidentialité et sécurité › Coller depuis d'autres apps, règle ILoveNotch sur "
+                symbol: "lock", title: "Let Gravisterie Island read what you copy",
+                message: "Dans Réglages Système › Confidentialité et sécurité › Coller depuis d'autres apps, règle Gravisterie Island sur "
                     + "Toujours autoriser. Sinon macOS demande à chaque fois.",
                 action: (
                     label: "Ouvrir la confidentialité",

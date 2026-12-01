@@ -40,7 +40,7 @@ struct EventAccessView: View {
             FeatureUnavailableView(
                 symbol: "lock",
                 title: "Accès désactivé : \(what)",
-                message: "Active ILoveNotch dans Réglages Système › Confidentialité et sécurité.",
+                message: "Active Gravisterie Island dans Réglages Système › Confidentialité et sécurité.",
                 action: (
                     label: "Ouvrir la confidentialité",
                     perform: { NSWorkspace.shared.open(.privacySettings(settingsPane)) }
@@ -49,7 +49,7 @@ struct EventAccessView: View {
             FeatureUnavailableView(
                 symbol: symbol,
                 title: "Affiche tes \(what) ici",
-                message: "ILoveNotch lit tes \(what) sur ce Mac uniquement. Rien n'en sort.",
+                message: "Gravisterie Island lit tes \(what) sur ce Mac uniquement. Rien n'en sort.",
                 action: (label: "Continuer", perform: request))  // App Review 5.1.1(iv): not "Allow"
         }
     }

@@ -158,6 +158,7 @@ extension SettingsSelection.Page {
             case .home: (feature.symbol, .indigo)
             case .usage: (feature.symbol, .purple)
             case .agents: (feature.symbol, .gray)
+            case .respire: (feature.symbol, .orange)
             }
         }
     }
@@ -187,6 +188,7 @@ extension SettingsSelection.Page {
             case .home: "Musique, journée et script en un coup d'œil, en cartes qui ouvrent leur onglet."
             case .usage: "La consommation de chacun de tes abonnements IA."
             case .agents: "Quand Claude Code ou Codex a besoin de toi ou a terminé."
+            case .respire: "Le logo Apple lumineux du MacBook : respiration, fixe, macOS ou éteint."
             }
         }
     }
@@ -218,7 +220,7 @@ private struct AppRow: View {
                 .frame(width: 36, height: 36)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text("ILoveNotch").font(.headline)
+                Text("Gravisterie Island").font(.headline)
                 Text("Version \(Updater.version)").font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -333,7 +335,7 @@ private struct GeneralPage: View {
                     Text("Réglages par défaut")
                     Text("Onglets, ordre, raccourcis, apparence et écrans. Notes, étagère et historique sont conservés.")
                 }
-                .confirmationDialog("Réinitialiser les réglages d'ILoveNotch ?", isPresented: $confirmsReset) {
+                .confirmationDialog("Réinitialiser les réglages de Gravisterie Island ?", isPresented: $confirmsReset) {
                     Button("Réinitialiser", role: .destructive) { preferences.reset() }
                 } message: {
                     Text("Les onglets reprennent leur place, avec les raccourcis et l'aspect d'origine.")
@@ -594,7 +596,7 @@ private struct DisplaysPage: View {
             Section {
                 Toggle(isOn: $preferences.showOnAllDisplays) {
                     Text("Afficher sur tous les écrans")
-                    Text("Sinon, ILoveNotch utilise l'écran intégré ou l'écran principal.")
+                    Text("Sinon, Gravisterie Island utilise l'écran intégré ou l'écran principal.")
                 }
             }
             Section {
@@ -758,7 +760,7 @@ private struct AboutSettings: View {
             #if !APP_STORE  // the App Store updates its edition
                 if updater.sourceDirectory != nil {
                     Button(
-                        updater.state == .updating ? "Mise à jour…" : "Recompiler ILoveNotch", action: updater.updateFromSource
+                        updater.state == .updating ? "Mise à jour…" : "Recompiler Gravisterie Island", action: updater.updateFromSource
                     )
                     .disabled(updater.state == .updating)
                     if updater.state == .failed {

@@ -18,7 +18,7 @@ struct MirrorView: View {
         case .denied:
             FeatureUnavailableView(
                 symbol: "video.slash", title: "Camera access is off",
-                message: "Allow ILoveNotch in System Settings › Privacy & Security › Camera.",
+                message: "Allow Gravisterie Island in System Settings › Privacy & Security › Camera.",
                 action: ("Ouvrir la confidentialité", { NSWorkspace.shared.open(.privacySettings("Privacy_Camera")) }))
         case .granted where mirror.cameraMissing:
             FeatureUnavailableView(

@@ -126,7 +126,7 @@ public final class NotchPreferences {
         didSet { defaults.set(themeID, forKey: Key.theme) }
     }
 
-    public nonisolated static let defaultThemeID = "black"
+    public nonisolated static let defaultThemeID = "gravisterie"
 
     /// The accent picked for each theme that offers a choice, by theme id, as the theme writes it.
     public private(set) var themeAccents: [String: String] {

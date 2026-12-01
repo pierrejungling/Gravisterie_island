@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let network = NetworkFeature()
     private let mirror = MirrorFeature()
     private let prompter = PrompterFeature()
+    private let respire = RespireFeature()
     private let home = HomeFeature()
     private lazy var features = FeatureHost(featureList)
     // System live activities, which belong to no tab.
@@ -82,7 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #else
             [
                 home, media, shelf, clipboard, calendar, tasks, notes, shortcuts, timer, network, mirror, prompter,
-                usage, agents,
+                usage, agents, respire,
             ]
         #endif
     }
@@ -124,6 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .timer: return AnyView(timer.view)
         case .network: return AnyView(network.view)
         case .mirror: return AnyView(mirror.view)
+        case .respire: return AnyView(respire.view)
         case .prompter: return AnyView(prompter.view)
         case .usage:
             #if APP_STORE
@@ -167,7 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .notes: return section(notes.settingsView)
         case .network: return section(network.settingsView)
         case .prompter: return section(prompter.settingsView)
-        case .home, .timer, .mirror: return nil
+        case .home, .timer, .mirror, .respire: return nil
         case .usage:
             #if APP_STORE
                 return nil
@@ -324,6 +326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             mixer.isEnabled = false  // every app back to its own volume
         #endif
         timer.allowSleep()
+        respire.isEnabled = false  // the logo back to macOS
         volume.stop()
         battery.stop()
         accessories.stop()
@@ -357,6 +360,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !preferences.isEnabled(.timer) { timer.allowSleep() }
         // What moves while the Network tab is off isn't counted when it comes back.
         network.isEnabled = preferences.isEnabled(.network)
+        // The logo breathes whether or not its tab is on screen.
+        respire.isEnabled = preferences.isEnabled(.respire)
         #if !APP_STORE
             // Apps keep the volumes set in the Sound tab only while it's on, and Media borrows its
             // outputs and faders for the app that's playing.

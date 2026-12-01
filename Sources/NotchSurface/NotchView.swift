@@ -162,7 +162,7 @@ struct NotchView: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("ILoveNotch")
+        .accessibilityLabel("Gravisterie Island")
         .accessibilityAction(named: presentation.openTab == nil ? "Ouvrir" : "Fermer") {
             engine.send(presentation.openTab == nil ? .clicked : .dismiss)
         }

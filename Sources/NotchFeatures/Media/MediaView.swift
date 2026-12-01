@@ -441,7 +441,7 @@ struct MediaView: View {
         Button {
             NSWorkspace.shared.open(.privacySettings("Privacy_Automation"))
         } label: {
-            Text("Allow ILoveNotch to control \(player.name) in Privacy & Security › Automation")
+            Text("Allow Gravisterie Island to control \(player.name) in Privacy & Security › Automation")
                 .themeFont(.body, .caption2)
                 .foregroundStyle(.themeInk.opacity(0.55))
                 .lineLimit(1)

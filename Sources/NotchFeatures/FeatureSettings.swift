@@ -118,7 +118,7 @@ private struct NotesSettings: View {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.prompt = "Utiliser ce dossier"
-        panel.message = "Choisis où ILoveNotch range tes notes."
+        panel.message = "Choisis où Gravisterie Island range tes notes."
         let iCloudDrive = FileManager.default.homeDirectoryForCurrentUser
             .appending(path: "Library/Mobile Documents/com~apple~CloudDocs", directoryHint: .isDirectory)
         if FileManager.default.fileExists(atPath: iCloudDrive.path) { panel.directoryURL = iCloudDrive }

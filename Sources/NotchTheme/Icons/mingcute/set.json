@@ -16,6 +16,7 @@
     "shortcuts": "regular/system/layers_2",
     "timer": "regular/devices/alarm_2",
     "network": "regular/arrow/transfer_4",
+    "respire": "gravisterie/respire",
     "mirror": "regular/devices/computer_camera",
     "prompter": "regular/files/paper",
     "usage": "regular/devices/dashboard_3",

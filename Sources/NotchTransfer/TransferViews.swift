@@ -241,7 +241,7 @@ private struct ReceiveControl: View {
                 } label: {
                     ThemeLabel("Allow Local Network", symbol: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
-                .help("macOS stops ILoveNotch from finding phones until Local Network is on for it")
+                .help("macOS stops Gravisterie Island from finding phones until Local Network is on for it")
             } else if let until = transfer.visibleUntil {
                 Button(action: transfer.stopReceiving) {
                     Label {
@@ -381,7 +381,7 @@ struct SendView: View {
 
     private var localNetworkNotice: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("Local network access is off for ILoveNotch", systemImage: "exclamationmark.triangle.fill")
+            Label("Local network access is off for Gravisterie Island", systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
             Text("Quick Share finds phones on your Wi-Fi, which macOS asks you to allow.")
                 .font(.callout).foregroundStyle(.secondary)

@@ -54,7 +54,7 @@ public enum AgentHooksError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .unreadable(let path): "\(path) isn't a JSON object ILoveNotch can read, so it wasn't changed."
+        case .unreadable(let path): "\(path) isn't a JSON object Gravisterie Island can read, so it wasn't changed."
         }
     }
 }

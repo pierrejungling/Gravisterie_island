@@ -15,7 +15,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         self.openSettings = openSettings
         super.init()
         statusItem.button?.image = NSImage(
-            systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "ILoveNotch")
+            systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "Gravisterie Island")
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -23,18 +23,18 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        menu.addItem(.sectionHeader(title: "ILoveNotch \(Updater.version)"))
+        menu.addItem(.sectionHeader(title: "Gravisterie Island \(Updater.version)"))
         menu.addItem(menuItem("Réglages…", symbol: "gearshape", #selector(showSettings), key: ","))
         for item in updateItems() { menu.addItem(item) }
         menu.addItem(.separator())
-        menu.addItem(menuItem("About ILoveNotch", symbol: "info.circle", #selector(showAbout)))
+        menu.addItem(menuItem("À propos de Gravisterie Island", symbol: "info.circle", #selector(showAbout)))
         #if !APP_STORE  // the App Store tells its edition's story itself, and takes no outside payments (3.1.1)
             menu.addItem(
                 menuItem("What's New in \(Updater.shortVersion)", symbol: "sparkles", #selector(showReleaseNotes)))
-            menu.addItem(menuItem("Sponsor ILoveNotch…", symbol: "heart", #selector(sponsor)))
+            menu.addItem(menuItem("Soutenir ILoveNotch, le projet d’origine…", symbol: "heart", #selector(sponsor)))
         #endif
         menu.addItem(.separator())
-        let quit = NSMenuItem(title: "Quitter ILoveNotch", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "Quitter Gravisterie Island", action: #selector(NSApplication.terminate), keyEquivalent: "q")
         quit.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)
         menu.addItem(quit)
     }
@@ -49,9 +49,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             }
             switch updater.state {
             case .idle:
-                return [menuItem("Recompiler ILoveNotch", symbol: symbol, #selector(update))]
+                return [menuItem("Recompiler Gravisterie Island", symbol: symbol, #selector(update))]
             case .updating:
-                let item = menuItem("Updating ILoveNotch…", symbol: symbol, nil)
+                let item = menuItem("Mise à jour en cours…", symbol: symbol, nil)
                 item.isEnabled = false
                 return [item]
             case .failed:
