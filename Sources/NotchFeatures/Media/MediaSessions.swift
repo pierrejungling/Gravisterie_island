@@ -16,6 +16,21 @@ public struct MediaSession: Decodable, Identifiable, Hashable, Sendable {
     public var active: Bool
     /// A small PNG, empty without a cover.
     public var artwork: String
+    public var duration: Double?
+    public var elapsed: Double?
+    /// When `elapsed` was read, in seconds since 1970.
+    public var timestamp: Double?
+    public var rate: Double?
+
+    /// The session as the player draws it.
+    var nowPlaying: NowPlaying {
+        NowPlaying(
+            title: title, artist: artist.isEmpty ? name : artist, isPlaying: playing,
+            playbackRate: rate.flatMap { $0 > 0 ? $0 : nil } ?? 1, duration: duration.flatMap { $0 > 0 ? $0 : nil },
+            elapsed: elapsed, timestamp: timestamp.flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0) : nil },
+            artwork: Data(base64Encoded: artwork), appBundleID: app,
+            skipsByInterval: ScriptedPlayer(bundleID: app) == nil)
+    }
 
     var cover: NSImage? { Data(base64Encoded: artwork).flatMap(NSImage.init(data:)) }
 
@@ -24,12 +39,13 @@ public struct MediaSession: Decodable, Identifiable, Hashable, Sendable {
     /// What can be done with it from here. macOS routes commands to the active session only; Music and
     /// Spotify can also be scripted. Anything else is worked in its own app.
     enum Control: Equatable {
-        case system, script(ScriptedPlayer), openOnly
+        case system, script(ScriptedPlayer), browser(BrowserPlayer), openOnly
     }
 
     var control: Control {
         if active { return .system }
         if let player = ScriptedPlayer(bundleID: app) { return .script(player) }
+        if let browser = BrowserPlayer(rawValue: app) { return .browser(browser) }
         return .openOnly
     }
 

@@ -15,7 +15,8 @@ struct MediaSessionsTests {
         #expect(session("com.apple.Music", playing: false, active: false).control == .script(.music))
         #expect(
             session("com.apple.WebKit.GPU", app: "com.apple.Safari", playing: false, active: false).control
-                == .openOnly)
+                == .browser(.safari))
+        #expect(session("org.videolan.vlc", playing: false, active: false).control == .openOnly)
     }
 
     @Test func theActiveOneIsWhatTheAdapterReports() {
@@ -23,6 +24,23 @@ struct MediaSessionsTests {
         let marked = MediaSession.marking(list, active: NowPlaying(title: "t", isPlaying: false, appBundleID: "x"))
         #expect(marked.filter(\.active).map(\.id) == ["x"])
         #expect(MediaSession.marking(list, active: nil).allSatisfy { !$0.active })
+    }
+
+    @Test func aBrowserTabIsFoundByItsTitleAndNeverByTextInAScript() {
+        let listing = "1\t2\tOther video\n2\t5\t3 Mac Apps you're missing - YouTube\n"
+        let found = BrowserPlayer.match(listing, title: "3 Mac Apps you're missing")
+        #expect(found?.window == 2 && found?.tab == 5)
+        #expect(BrowserPlayer.match(listing, title: "Nothing like it") == nil)
+        #expect(BrowserPlayer.match(listing, title: "") == nil)
+        // The scripts are fixed text: only window, tab, and a formatted number are added.
+        #expect(BrowserPlayer.script(for: .seek(.nan)).contains("e.currentTime=0.00"))
+        for action in [BrowserPlayer.Action.playPause, .forward, .back, .seek(12.5)] {
+            let script = BrowserPlayer.script(for: action)
+            #expect(!script.contains("\"") && !script.contains("\\"), "safe inside an AppleScript string")
+        }
+        #expect(!BrowserPlayer.probe.contains("\""))
+        #expect(BrowserPlayer.outcome(ofError: "execution error: -1743") == .denied)
+        #expect(BrowserPlayer.outcome(ofError: "You must enable 'Allow JavaScript from Apple Events'") == .scriptsOff)
     }
 
     @Test func theListReadsTheHelpersJSONPlayingFirst() throws {

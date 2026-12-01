@@ -45,6 +45,19 @@ public final class MediaFeature: NotchFeature {
     public private(set) var nowPlaying: NowPlaying?
     /// Every app with something to play, read while the tab is on screen.
     public private(set) var sessions: [MediaSession] = []
+    /// The session picked in the player; nil follows the system's.
+    public var selectedSessionID: String? {
+        didSet {
+            guard selectedSessionID != oldValue else { return }
+            sessionNotice = nil
+            refreshSelected()
+        }
+    }
+    /// Why the last command to a picked session didn't happen.
+    public private(set) var sessionNotice: String?
+    private var selectedArtwork: NSImage?
+    private var selectedAccent: RGB?
+    @ObservationIgnored private var selectedCover = ""
     @ObservationIgnored private var sessionsHelper = SessionsHelper.bundled(in: .main)
     @ObservationIgnored private var sessionsWatch: Task<Void, Never>?
     public private(set) var artwork: NSImage?
@@ -149,17 +162,22 @@ public final class MediaFeature: NotchFeature {
     // MARK: What the player offers
 
     /// Music or Spotify, when it's what's playing: they answer AppleScript.
-    public var scriptedPlayer: ScriptedPlayer? { ScriptedPlayer(bundleID: nowPlaying?.appBundleID) }
+    public var scriptedPlayer: ScriptedPlayer? {
+        // A picked session has no lists, shuffle, or repeat here.
+        selected == nil ? ScriptedPlayer(bundleID: nowPlaying?.appBundleID) : nil
+    }
 
     /// The buttons work: through the helper, or by scripting Music or Spotify.
-    public var hasControls: Bool { source == .adapter || scriptedPlayer != nil }
+    public var hasControls: Bool { selected != nil || source == .adapter || scriptedPlayer != nil }
 
-    public var shuffle: Bool? { nowPlaying?.shuffle ?? scripted?.shuffle }
+    public var shuffle: Bool? { selected == nil ? nowPlaying?.shuffle ?? scripted?.shuffle : nil }
 
-    public var repeatMode: RepeatMode? { nowPlaying?.repeatMode ?? scripted?.repeatMode }
+    public var repeatMode: RepeatMode? { selected == nil ? nowPlaying?.repeatMode ?? scripted?.repeatMode : nil }
 
     /// Shuffle and repeat show when the player reports them, or when it can be asked.
-    public var hasModes: Bool { nowPlaying?.shuffle != nil || nowPlaying?.repeatMode != nil || scriptedPlayer != nil }
+    public var hasModes: Bool {
+        selected == nil && (nowPlaying?.shuffle != nil || nowPlaying?.repeatMode != nil || scriptedPlayer != nil)
+    }
 
     /// The user said no to ILoveNotch scripting the app playing now.
     public var automationDenied: Bool { scriptedPlayer.map { permissions[$0] == .denied } ?? false }
@@ -167,6 +185,11 @@ public final class MediaFeature: NotchFeature {
     // MARK: Controls
 
     public func send(_ command: MediaCommand) {
+        if let selected { return work(selected, command) }
+        sendToSystem(command)
+    }
+
+    private func sendToSystem(_ command: MediaCommand) {
         if source == .adapter, let adapter {
             // `send` waits up to 2 s for the player, so it runs off the main thread; the stream reports
             // the outcome.
@@ -186,6 +209,15 @@ public final class MediaFeature: NotchFeature {
 
     /// Jumps to a point in the track. The stream, or the player's state read back, reports the new position.
     public func seek(to seconds: TimeInterval) {
+        if let selected {
+            return act(
+                on: selected, system: { $0.seekSystem(to: seconds) }, script: { $0.seek(to: seconds) }
+            ) { .seek(seconds) }
+        }
+        seekSystem(to: seconds)
+    }
+
+    private func seekSystem(to seconds: TimeInterval) {
         if source == .adapter, let adapter {
             Task { _ = await Subprocess.run(MediaAdapter.perl, adapter.arguments(MediaAdapter.seek(to: seconds))) }
             return
@@ -242,7 +274,7 @@ public final class MediaFeature: NotchFeature {
 
     /// Brings the playing app forward.
     public func openPlayer() {
-        guard let bundleID = nowPlaying?.appBundleID,
+        guard let bundleID = shown?.appBundleID,
             let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
         else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
@@ -459,9 +491,64 @@ public final class MediaFeature: NotchFeature {
             while !Task.isCancelled {
                 let read = await helper.read()
                 guard !Task.isCancelled else { return }
-                if let self, let read { sessions = marked(read) }
+                if let self, let read {
+                    sessions = marked(read)
+                    refreshSelected()
+                }
                 try? await Task.sleep(for: .seconds(2))
             }
+        }
+    }
+
+    /// The picked session while it isn't the system's own, which the player already shows in full.
+    var selected: MediaSession? { sessions.first { $0.id == selectedSessionID && !$0.active } }
+
+    /// What the player draws: the picked session, else what the system is playing.
+    public var shown: NowPlaying? { selected?.nowPlaying ?? nowPlaying }
+    public var shownArtwork: NSImage? { selected == nil ? artwork : selectedArtwork }
+    public var shownAccent: RGB? { selected == nil ? accent : selectedAccent }
+    public var shownLyrics: String? { selected == nil ? lyrics : nil }
+
+    /// The chip lit in the player's row.
+    func isShown(_ session: MediaSession) -> Bool { selected.map { $0.id == session.id } ?? session.active }
+
+    private func refreshSelected() {
+        guard let selected else {
+            selectedCover = ""
+            return
+        }
+        guard selected.artwork != selectedCover || selectedArtwork == nil else { return }
+        selectedCover = selected.artwork
+        selectedArtwork = selected.cover
+        selectedAccent = selectedArtwork?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            .flatMap(Self.accent(of:))
+    }
+
+    /// A player's command to the picked session, by the road macOS leaves open for it.
+    private func work(_ session: MediaSession, _ command: MediaCommand) {
+        act(on: session, system: { $0.sendToSystem(command) }) { player in
+            switch command {
+            case .togglePlayPause: player.playPause()
+            case .nextTrack, .skipForward: player.next()
+            case .previousTrack, .skipBackward: player.previous()
+            }
+        } browser: {
+            switch command {
+            case .togglePlayPause: .playPause
+            case .nextTrack, .skipForward: .forward
+            case .previousTrack, .skipBackward: .back
+            }
+        }
+    }
+
+    static func notice(for outcome: BrowserPlayer.Outcome, in browser: BrowserPlayer) -> String? {
+        switch outcome {
+        case .done: nil
+        case .scriptsOff: browser.howToAllow
+        case .denied:
+            "Autorise Gravisterie Island à contrôler \(browser.name) : Réglages Système › Confidentialité et sécurité › Automatisation."
+        case .notFound: "Onglet introuvable dans \(browser.name). Clique sur la pochette pour l'ouvrir."
+        case .failed: "\(browser.name) n'a pas répondu."
         }
     }
 
@@ -476,18 +563,9 @@ public final class MediaFeature: NotchFeature {
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 
-    func playPause(_ session: MediaSession) {
-        act(on: session, system: .togglePlayPause) { $0.playPause() }
-    }
-
-    /// The next track in Music and Spotify; 15 seconds on elsewhere.
-    func skip(_ session: MediaSession) {
-        let music = ScriptedPlayer(bundleID: session.app) != nil
-        act(on: session, system: music ? .nextTrack : .skipForward) { $0.next() }
-    }
-
     private func act(
-        on session: MediaSession, system: MediaCommand, script: @escaping @MainActor (ScriptedPlayer) -> Void
+        on session: MediaSession, system: @escaping @MainActor (MediaFeature) -> Void, script: @escaping @MainActor (ScriptedPlayer) -> Void,
+        browser action: @escaping @MainActor () -> BrowserPlayer.Action
     ) {
         Task { [weak self] in
             // The active session can change between two readings, and a system command would then
@@ -495,11 +573,19 @@ public final class MediaFeature: NotchFeature {
             guard let self, let fresh = await sessionsHelper?.read() else { return }
             sessions = marked(fresh)
             guard let now = sessions.first(where: { $0.id == session.id }) else { return }
+            sessionNotice = nil
             switch now.control {
-            case .system: send(system)
+            case .system: system(self)
             case .script(let player):
-                if await player.permission(ask: true) == .granted { script(player) }
-            case .openOnly: open(now)
+                if await player.permission(ask: true) == .granted {
+                    script(player)
+                } else {
+                    sessionNotice = "Autorise Gravisterie Island à contrôler \(player.name) dans Confidentialité et sécurité › Automatisation."
+                }
+            case .browser(let browser):
+                sessionNotice = Self.notice(for: await browser.perform(action(), title: now.title), in: browser)
+            case .openOnly:
+                sessionNotice = "\(now.name) ne peut pas être commandée d'ici. Clique sur la pochette pour l'ouvrir."
             }
             try? await Task.sleep(for: .milliseconds(500))
             watchSessions()

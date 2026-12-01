@@ -22,6 +22,13 @@ static id ask(void (^start)(void (^done)(id))) {
 
 static NSString *text(id value) { return [value isKindOfClass:NSString.class] ? value : @""; }
 
+static NSNumber *number(id value) { return [value isKindOfClass:NSNumber.class] ? value : @0; }
+
+/// Seconds since 1970 of the moment the position was read, 0 when unknown.
+static NSNumber *moment(id value) {
+    return [value isKindOfClass:NSDate.class] ? @([(NSDate *)value timeIntervalSince1970]) : @0;
+}
+
 static NSString *property(id object, NSString *key) {
     return [object respondsToSelector:NSSelectorFromString(key)] ? text([object valueForKey:key]) : @"";
 }
@@ -33,7 +40,7 @@ static NSString *thumbnail(NSData *data) {
     if (!source) return @"";
     NSDictionary *options = @{
         (id)kCGImageSourceCreateThumbnailFromImageAlways : @YES,
-        (id)kCGImageSourceThumbnailMaxPixelSize : @96,
+        (id)kCGImageSourceThumbnailMaxPixelSize : @256,
     };
     CGImageRef image = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options);
     CFRelease(source);
@@ -103,6 +110,10 @@ void sessions_list(void) {
                 @"artist" : text(info[@"kMRMediaRemoteNowPlayingInfoArtist"]),
                 @"playing" : state.unsignedIntValue == 1 ? @YES : @NO,
                 @"active" : @([identifier isEqualToString:currentID]),
+                @"duration" : number(info[@"kMRMediaRemoteNowPlayingInfoDuration"]),
+                @"elapsed" : number(info[@"kMRMediaRemoteNowPlayingInfoElapsedTime"]),
+                @"timestamp" : moment(info[@"kMRMediaRemoteNowPlayingInfoTimestamp"]),
+                @"rate" : number(info[@"kMRMediaRemoteNowPlayingInfoPlaybackRate"]),
                 @"artwork" : [cover isKindOfClass:NSData.class] ? thumbnail(cover) : @"",
             }];
         }

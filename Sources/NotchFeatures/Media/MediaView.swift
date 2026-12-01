@@ -18,8 +18,6 @@ struct MediaView: View {
     @State private var scrub: Double?
     @State private var backTaps = 0
     @State private var forwardTaps = 0
-    /// With several things to play, the list shows first; this asks for the full player instead.
-    @State private var wantsPlayer = false
     /// What shows in place of the player, when one is open.
     @State private var panel: Panel?
 
@@ -28,13 +26,29 @@ struct MediaView: View {
     }
 
     /// The player's color: the artwork's, or the theme's when its seek bar says so.
-    private var tint: Color { theme.color(theme.seekBar.fill, artwork: media.accent?.color) }
-    private var waveformTint: Color { theme.color(theme.waveform.fill, artwork: media.accent?.color) }
+    private var tint: Color { theme.color(theme.seekBar.fill, artwork: media.shownAccent?.color) }
+    private var waveformTint: Color { theme.color(theme.waveform.fill, artwork: media.shownAccent?.color) }
 
     var body: some View {
-        if media.sessions.count > 1, !wantsPlayer {
-            SessionsView(media: media) { wantsPlayer = true }
-        } else if let now = media.nowPlaying {
+        if let now = media.shown {
+            VStack(spacing: 6) {
+                if media.sessions.count > 1 { SessionPicker(media: media) }
+                playing(now)
+                if let notice = media.sessionNotice { SessionNotice(text: notice) }
+            }
+            .background { glow }
+        } else if media.sessions.count > 0 {
+            // Nothing is the system's player, yet something can be picked.
+            VStack(spacing: 6) {
+                SessionPicker(media: media)
+                idle
+            }
+        } else {
+            idle
+        }
+    }
+
+    private func playing(_ now: NowPlaying) -> some View {
             Group {
                 if let panel = shownPanel {
                     panelView(panel, now).transition(.opacity)
@@ -43,31 +57,16 @@ struct MediaView: View {
                 }
             }
             .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: shownPanel)
-            .background { glow }
-            .overlay(alignment: .topTrailing) {
-                if media.sessions.count > 1 {
-                    Button("\(media.sessions.count) lectures") { wantsPlayer = false }
-                        .buttonStyle(.plain)
-                        .themeFont(.body, size: 11, weight: .semibold)
-                        .padding(.horizontal, 8)
-                        .frame(height: 22)
-                        .themePlatter(0.12, in: Capsule())
-                        .padding(.trailing, 84)  // beside the player's own corner buttons
-                }
-            }
             .onChange(of: now.title) {
                 if shownPanel == .list { media.loadList() }  // what's next moves on with the track
             }
-        } else {
-            idle
-        }
     }
 
     /// The open panel, while the player still offers it.
     private var shownPanel: Panel? {
         switch panel {
         case .list: media.scriptedPlayer != nil ? .list : nil
-        case .lyrics: media.lyrics != nil ? .lyrics : nil
+        case .lyrics: media.shownLyrics != nil ? .lyrics : nil
         case .output: media.outputControl != nil ? .output : nil
         case nil: nil
         }
@@ -169,7 +168,7 @@ struct MediaView: View {
 
     /// The waveform, following what's heard from the audio tap, or its stand-in motion without it.
     private func waveformBars(animating: Bool, time: Double) -> some View {
-        let heard = media.audio.isHearing ? media.audio.bands : []
+        let heard = media.selected == nil && media.audio.isHearing ? media.audio.bands : []
         return Waveform(level: animating ? 1 : 0, time: time, tint: waveformTint, bands: heard)
             .fadingEdges(.horizontal, length: 28)
             .animation(.easeInOut(duration: 0.5), value: animating)
@@ -180,7 +179,7 @@ struct MediaView: View {
     private func artwork(_ size: CGFloat) -> some View {
         Button(action: media.openPlayer) {
             ZStack {
-                if let image = media.artwork {
+                if let image = media.shownArtwork {
                     Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
                         .transition(.opacity)
                 } else {
@@ -208,7 +207,7 @@ struct MediaView: View {
                 }
             }
             .shadow(color: theme.controls?.style == .outline ? .clear : tint.opacity(0.45), radius: 14, y: 6)
-            .animation(.easeInOut(duration: 0.16), value: media.artwork)
+            .animation(.easeInOut(duration: 0.16), value: media.shownArtwork)
         }
         .buttonStyle(PressableButtonStyle())
         .help("Ouvrir le lecteur")
@@ -271,7 +270,7 @@ struct MediaView: View {
             let spotify = player == .spotify
             panelChip(spotify ? "Historique" : "À suivre", help: spotify ? "Écoutés récemment" : "À suivre") { show(.list) }
         }
-        if media.lyrics != nil {
+        if media.shownLyrics != nil {
             panelChip("Paroles", help: "Paroles") { show(.lyrics) }
         }
         if media.outputControl != nil {
@@ -301,7 +300,7 @@ struct MediaView: View {
             .help(media.scriptedPlayer == .spotify ? "Écoutés récemment" : "À suivre")
             .accessibilityLabel(media.scriptedPlayer == .spotify ? "Écoutés récemment" : "À suivre")
         }
-        if media.lyrics != nil {
+        if media.shownLyrics != nil {
             smallButton("quote.bubble", size: 11.5) { show(.lyrics) }
                 .help("Paroles")
                 .accessibilityLabel("Paroles")
@@ -502,7 +501,7 @@ struct MediaView: View {
         Button(action: media.openPlayer) {
             // ponytail: redrawn with the player's top half (never per frame), 112 cells; cache by
             // image if it ever shows in a profile.
-            Text(media.artwork.map { Self.textArt(of: $0) } ?? Self.blankArt)
+            Text(media.shownArtwork.map { Self.textArt(of: $0) } ?? Self.blankArt)
                 .themeFont(.mono, size: 11)
                 .fixedSize()
         }
@@ -563,7 +562,7 @@ struct MediaView: View {
             let spotify = player == .spotify
             bracket(spotify ? "history" : "up next", label: spotify ? "Écoutés récemment" : "À suivre") { show(.list) }
         }
-        if media.lyrics != nil {
+        if media.shownLyrics != nil {
             bracket("lyrics", label: "Paroles") { show(.lyrics) }
         }
         if media.outputControl != nil {
@@ -647,7 +646,7 @@ struct MediaView: View {
                         // Fits by the room the notch has, not by how long the track's name is.
                         .frame(minWidth: 160, idealWidth: 160, maxWidth: .infinity)
                     if meters {
-                        let heard = media.audio.isHearing ? media.audio.bands : []
+                        let heard = media.selected == nil && media.audio.isHearing ? media.audio.bands : []
                         VStack(spacing: 8) {
                             ForEach(0..<2, id: \.self) { channel in
                                 VUMeter(level: animating ? 1 : 0, time: time, bands: heard, channel: channel)
@@ -698,7 +697,7 @@ struct MediaView: View {
             let spotify = player == .spotify
             displayWord(spotify ? "Historique" : "Next", label: spotify ? "Écoutés récemment" : "À suivre") { show(.list) }
         }
-        if media.lyrics != nil {
+        if media.shownLyrics != nil {
             displayWord("Paroles", label: "Paroles") { show(.lyrics) }
         }
         if media.outputControl != nil {
@@ -865,7 +864,7 @@ struct MediaView: View {
 
     private var lyricsText: some View {
         ScrollView(.vertical) {
-            Text(media.lyrics ?? "")
+            Text(media.shownLyrics ?? "")
                 .themeFont(.body, size: 12.5, weight: .medium)
                 .foregroundStyle(.themeInk.opacity(0.8))
                 .lineSpacing(3)
@@ -878,7 +877,7 @@ struct MediaView: View {
     /// The area around the cover lit in its color, fading out across the notch. Not on a light
     /// sheet, where it reads as a stain rather than light, nor behind a skin's own player.
     @ViewBuilder private var glow: some View {
-        if media.artwork != nil, let color = media.accent?.color, !reduceTransparency,
+        if media.shownArtwork != nil, let color = media.shownAccent?.color, !reduceTransparency,
             theme.skin(.musicPlayer) == nil, theme.appearance == .dark
         {
             RadialGradient(
@@ -888,7 +887,7 @@ struct MediaView: View {
             .padding(-60)
             .allowsHitTesting(false)
             .transition(.opacity)
-            .animation(.easeInOut(duration: 0.3), value: media.accent)
+            .animation(.easeInOut(duration: 0.3), value: media.shownAccent)
         }
     }
 
