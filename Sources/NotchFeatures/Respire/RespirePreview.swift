@@ -16,16 +16,18 @@ struct RespirePreview: View {
 
     var body: some View {
         HStack(spacing: 16) {
+            // White like the real one, on a dark lid so it shows by day too.
             ZStack {
                 Image(systemName: "apple.logo")
-                    .foregroundStyle(theme.color(.ink).opacity(0.12))
+                    .foregroundStyle(.white.opacity(0.14))
                 Image(systemName: "apple.logo")
-                    .foregroundStyle(theme.color(.accent))
+                    .foregroundStyle(.white)
                     .opacity(level)
-                    .shadow(color: theme.color(.accent).opacity(level), radius: 4 + 14 * level)
+                    .shadow(color: .white.opacity(0.8 * level), radius: 3 + 12 * level)
             }
-            .font(.system(size: 54))
-            .frame(width: 80)
+            .font(.system(size: 48))
+            .frame(width: 80, height: 70)
+            .background(Color(white: 0.07), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
 
             Canvas { context, size in
                 guard samples.count > 1 else { return }
