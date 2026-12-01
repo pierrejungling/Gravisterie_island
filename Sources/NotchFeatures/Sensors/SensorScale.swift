@@ -30,6 +30,60 @@ enum SensorKind: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Where the scale starts, in degrees: below this everything is the coolest green.
+    var floor: Double {
+        switch self {
+        case .chip: 40
+        case .storage: 30
+        case .battery: 25
+        }
+    }
+
+    /// Where the scale ends: the critical limit and a little past.
+    var ceiling: Double { limits[2] + 5 }
+
+    /// A reading's color, sliding from green through yellow and orange to red. The slide is spread
+    /// so each zone takes a third of it: green up to the first limit's neighborhood, red at the last.
+    func color(for degrees: Double) -> Color {
+        let points = [floor] + limits
+        let t: Double
+        if degrees <= points[0] {
+            t = 0
+        } else if degrees >= points[3] {
+            t = 1
+        } else {
+            var index = 0
+            while index < 2, degrees >= points[index + 1] { index += 1 }
+            let span = points[index + 1] - points[index]
+            t = (Double(index) + (degrees - points[index]) / span) / 3
+        }
+        return Color(hue: 0.38 * (1 - t), saturation: 0.72, brightness: 0.95)
+    }
+
+    /// The scale as a gradient from `floor` to `ceiling`, for the legend and the graph's backdrop.
+    var gradient: Gradient {
+        let steps = 24
+        return Gradient(
+            stops: (0...steps).map { step in
+                let fraction = Double(step) / Double(steps)
+                return .init(color: color(for: floor + (ceiling - floor) * fraction), location: fraction)
+            })
+    }
+
+    /// A degree in the middle of a zone, to draw its color.
+    func middle(of zone: HeatZone) -> Double {
+        let points = [floor] + limits
+        switch zone {
+        case .normal: return (points[0] + points[1]) / 2
+        case .sustained: return (points[1] + points[2]) / 2
+        case .high: return (points[2] + points[3]) / 2
+        case .critical: return points[3]
+        }
+    }
+
+    /// A degree's place along the scale, from 0 to 1.
+    func fraction(of degrees: Double) -> Double { min(max((degrees - floor) / (ceiling - floor), 0), 1) }
+
     func value(in snapshot: SensorSnapshot) -> Double? {
         switch self {
         case .chip: snapshot.chip

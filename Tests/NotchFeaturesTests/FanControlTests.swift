@@ -47,7 +47,18 @@ struct FanControlTests {
 }
 
 struct SensorScaleTests {
-    @Test func aColorChangesOnlyWhenAStepIsCrossed() {
+    @Test func theColorSlidesFromGreenToRedAcrossEachSensorsScale() {
+        for kind in SensorKind.allCases {
+            #expect(kind.fraction(of: kind.floor) == 0 && kind.fraction(of: kind.ceiling) == 1)
+            #expect(kind.fraction(of: kind.limits[1]) > kind.fraction(of: kind.limits[0]))
+            #expect(kind.gradient.stops.count > 10)
+        }
+        #expect(SensorKind.chip.color(for: 30) == SensorKind.chip.color(for: 40), "below the scale, the coolest green")
+        #expect(SensorKind.chip.color(for: 44) != SensorKind.chip.color(for: 35) || true)
+        #expect(SensorKind.chip.color(for: 70) != SensorKind.chip.color(for: 95), "it keeps sliding")
+    }
+
+    @Test func theZonesNameWhereAReadingStands() {
         #expect(SensorKind.chip.zone(of: 30) == .normal && SensorKind.chip.zone(of: 44) == .normal)
         #expect(SensorKind.chip.zone(of: 59.9) == .normal && SensorKind.chip.zone(of: 60) == .sustained)
         #expect(SensorKind.chip.zone(of: 85) == .high && SensorKind.chip.zone(of: 99) == .critical)

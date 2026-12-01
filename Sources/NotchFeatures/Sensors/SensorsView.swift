@@ -161,7 +161,8 @@ private struct TemperatureRow: View {
                 Text(kind.title).themeFont(.body, size: 10.5, weight: .medium).foregroundStyle(.themeSecondary)
                 Spacer(minLength: 0)
                 if let zone {
-                    Text(zone.title).themeFont(.body, size: 10, weight: .semibold).foregroundStyle(zone.color)
+                    Text(zone.title).themeFont(.body, size: 10, weight: .semibold)
+                        .foregroundStyle(degrees.map(kind.color(for:)) ?? .secondary)
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -169,7 +170,7 @@ private struct TemperatureRow: View {
                     .themeFont(.display, size: 20, weight: .bold)
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                    .foregroundStyle(zone.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.themeSecondary))
+                    .foregroundStyle(degrees.map { AnyShapeStyle(kind.color(for: $0)) } ?? AnyShapeStyle(.themeSecondary))
                 if let detail {
                     Text(detail).themeFont(.body, size: 10).foregroundStyle(.themeSecondary).monospacedDigit()
                 }
@@ -179,7 +180,7 @@ private struct TemperatureRow: View {
                     let fill = min(max((degrees ?? 0) / 100, 0), 1)
                     Capsule().fill(.themeInk.opacity(0.1))
                         .overlay(alignment: .leading) {
-                            Capsule().fill(zone?.color ?? .clear)
+                            Capsule().fill(degrees.map(kind.color(for:)) ?? .clear)
                                 .frame(width: max(space.size.width * fill, fill > 0 ? 4 : 0))
                         }
                 }
@@ -215,7 +216,7 @@ private struct FanRow: View {
                     Capsule().fill(.themeInk.opacity(0.1)).frame(height: 3)
                         .overlay(alignment: .leading) {
                             GeometryReader { space in
-                                Capsule().fill((fan.load < 0.5 ? HeatZone.normal : fan.load < 0.8 ? .sustained : .high).color)
+                                Capsule().fill(SensorKind.chip.color(for: 40 + fan.load * 50))
                                     .frame(width: max(space.size.width * fan.load, fan.load > 0 ? 4 : 0))
                             }
                         }
@@ -262,7 +263,7 @@ private struct CoreBar: View {
 }
 
 /// The chosen sensor's temperature over the chosen time: the zones as faint bands behind it, the
-/// line drawn in each reading's zone color, newest at the right, the scale in round degrees.
+/// line drawn in each reading's own color, newest at the right, the scale in round degrees.
 private struct SensorGraphPanel: View {
     let sensors: SensorsFeature
 
@@ -330,12 +331,21 @@ private struct GraphCanvas: View {
             let plot = CGRect(x: left, y: 2, width: max(size.width - left - 4, 1), height: max(size.height - 16, 1))
             let (low, high) = SensorGraphScale.bounds(points.map(\.degrees) + [kind.limits[0]].filter { _ in points.isEmpty })
             func y(_ degrees: Double) -> CGFloat { plot.maxY - plot.height * (degrees - low) / (high - low) }
-            // The zones as bands behind everything.
-            let edges = [low] + kind.limits.filter { $0 > low && $0 < high } + [high]
-            for index in 0..<(edges.count - 1) {
-                let zone = kind.zone(of: edges[index])
-                let band = CGRect(x: plot.minX, y: y(edges[index + 1]), width: plot.width, height: y(edges[index]) - y(edges[index + 1]))
-                context.fill(Path(band), with: .color(zone.color.opacity(0.1)))
+            // The scale itself as a faint backdrop: each height is the color a reading there takes.
+            let top = y(min(kind.ceiling, high)), bottom = y(max(kind.floor, low))
+            if bottom > top {
+                context.fill(
+                    Path(CGRect(x: plot.minX, y: top, width: plot.width, height: bottom - top)),
+                    with: .linearGradient(
+                        Gradient(colors: [kind.color(for: min(kind.ceiling, high)).opacity(0.13), kind.color(for: max(kind.floor, low)).opacity(0.13)]),
+                        startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: bottom)))
+            }
+            // The limits between the zones, dashed.
+            for limit in kind.limits where limit > low && limit < high {
+                var line = Path()
+                line.move(to: CGPoint(x: plot.minX, y: y(limit)))
+                line.addLine(to: CGPoint(x: plot.maxX, y: y(limit)))
+                context.stroke(line, with: .color(kind.color(for: limit).opacity(0.45)), style: StrokeStyle(lineWidth: 0.7, dash: [3, 3]))
             }
             // Round degrees, and the start and end of the time.
             for tick in SensorGraphScale.ticks(low: low, high: high) {
@@ -365,12 +375,10 @@ private struct GraphCanvas: View {
                 var segment = Path()
                 segment.move(to: coords[index - 1])
                 segment.addLine(to: coords[index])
-                let zone = kind.zone(of: points[index].degrees)
-                context.stroke(segment, with: .color(zone.color), style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+                context.stroke(segment, with: .color(kind.color(for: points[index].degrees)), style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
             }
             if let last = coords.last, let degrees = points.last?.degrees {
-                let zone = kind.zone(of: degrees)
-                context.fill(Path(ellipseIn: CGRect(x: last.x - 2.5, y: last.y - 2.5, width: 5, height: 5)), with: .color(zone.color))
+                context.fill(Path(ellipseIn: CGRect(x: last.x - 2.5, y: last.y - 2.5, width: 5, height: 5)), with: .color(kind.color(for: degrees)))
             }
         }
         .overlay {
@@ -405,19 +413,20 @@ private struct SensorGuide: View {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(
-                        "Chaque couleur couvre toute sa zone : si elle change, tu as franchi un palier. Les repères sont indicatifs pour un Mac portable, pas des chiffres d'Apple."
+                        "La couleur glisse du vert au rouge à mesure que ça chauffe. Chaque capteur a sa propre échelle, ci-dessous. Les repères sont indicatifs pour un Mac portable, pas des chiffres d'Apple."
                     )
                     .themeFont(.body, size: 10.5).foregroundStyle(.themeSecondary)
                     ForEach(SensorKind.allCases) { kind in
                         VStack(alignment: .leading, spacing: 5) {
                             Text(kind.title).themeFont(.body, size: 11.5, weight: .bold)
+                            ScaleBar(kind: kind)
                             ForEach(HeatZone.allCases, id: \.self) { zone in
                                 HStack(alignment: .top, spacing: 8) {
-                                    Circle().fill(zone.color).frame(width: 7, height: 7).padding(.top, 4)
+                                    Circle().fill(kind.color(for: kind.middle(of: zone))).frame(width: 7, height: 7).padding(.top, 4)
                                     VStack(alignment: .leading, spacing: 1) {
                                         HStack(spacing: 6) {
                                             Text(zone.title).themeFont(.body, size: 10.5, weight: .semibold)
-                                                .foregroundStyle(zone.color)
+                                                .foregroundStyle(kind.color(for: kind.middle(of: zone)))
                                             Text(kind.range(of: zone)).themeFont(.body, size: 10.5, weight: .medium)
                                                 .foregroundStyle(.themeSecondary).monospacedDigit()
                                         }
@@ -532,5 +541,28 @@ private struct FanControl: View {
         }
         .buttonStyle(PlayerPressStyle(diameter: 0))
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// A sensor's color scale: the gradient, with the degrees where each zone begins marked under it.
+private struct ScaleBar: View {
+    let kind: SensorKind
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Capsule().fill(LinearGradient(gradient: kind.gradient, startPoint: .leading, endPoint: .trailing))
+                .frame(height: 8)
+            GeometryReader { space in
+                let marks = [kind.floor] + kind.limits
+                ForEach(marks.indices, id: \.self) { index in
+                    let x = space.size.width * kind.fraction(of: marks[index])
+                    Text("\(Int(marks[index])) °").themeFont(.body, size: 9.5, weight: .medium)
+                        .foregroundStyle(.themeSecondary).monospacedDigit().fixedSize()
+                        .position(x: min(max(x, 12), space.size.width - 12), y: 6)
+                }
+            }
+            .frame(height: 12)
+        }
+        .accessibilityHidden(true)
     }
 }
