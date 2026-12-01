@@ -82,7 +82,7 @@ struct SessionList: View {
                 ) {
                     sound.toggleMute(session.app)
                 }
-                MiniVolume(level: muted ? 0 : sound.level(session.app), name: session.name) { level in
+                VolumeTrack(level: muted ? 0 : sound.level(session.app), name: session.name) { level in
                     if muted, level > 0 { sound.toggleMute(session.app) }
                     sound.setLevel(level, session.app)
                 }
@@ -118,47 +118,14 @@ struct SessionList: View {
         -> some View
     {
         Button(action: action) {
-            Image(systemName: symbol)
+            MorphingSymbol(name: symbol)
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(lit ? ThemeStyle.themeAccent : .themeInk)
                 .frame(width: 30, height: 30)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(RowPress())
+        .buttonStyle(PlayerPressStyle(diameter: 28))
         .help(label)
         .accessibilityLabel(label)
-    }
-}
-
-/// A short volume track: click or drag along it.
-private struct MiniVolume: View {
-    let level: Double
-    let name: String
-    let set: (Double) -> Void
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(.themeInk.opacity(0.18)).frame(height: 4)
-                Capsule().fill(theme.color(.accent))
-                    .frame(width: max(4, proxy.size.width * min(max(level, 0), 1)), height: 4)
-                    .opacity(level > 0 ? 1 : 0)
-            }
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0).onChanged { drag in
-                    set(min(max(drag.location.x / max(proxy.size.width, 1), 0), 1))
-                })
-        }
-        .frame(width: 82, height: 22)
-        .help("Volume de \(name) : \(Int((level * 100).rounded())) %")
-        .accessibilityElement()
-        .accessibilityLabel("Volume de \(name)")
-        .accessibilityValue("\(Int((level * 100).rounded())) %")
-        .accessibilityAdjustableAction { set(min(max(level + ($0 == .increment ? 0.1 : -0.1), 0), 1)) }
     }
 }
 

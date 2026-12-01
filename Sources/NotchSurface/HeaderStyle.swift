@@ -65,17 +65,28 @@ struct HeaderButtonStyle: ButtonStyle {
         let configuration: Configuration
         let lit: Bool
         @State private var hovered = false
+        @State private var clicks = 0
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
             configuration.label
+                // A small pop on release, so a quick click is still seen.
+                .keyframeAnimator(initialValue: 1.0, trigger: clicks) { glyph, scale in
+                    glyph.scaleEffect(reduceMotion ? 1 : scale)
+                } keyframes: { _ in
+                    CubicKeyframe(1.12, duration: 0.11)
+                    SpringKeyframe(1.0, duration: 0.24, spring: .init(duration: 0.24, bounce: 0.3))
+                }
                 .background {
                     SoftHeader.chip.fill(.themeInk.opacity(hovered && !lit ? 0.07 : 0)).padding(2)
                 }
-                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.92 : 1)
                 .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.13), value: configuration.isPressed)
                 .animation(.easeOut(duration: 0.12), value: hovered)
                 .onHover { hovered = $0 }
+                .onChange(of: configuration.isPressed) { was, now in
+                    if was, !now { clicks += 1 }
+                }
         }
     }
 }

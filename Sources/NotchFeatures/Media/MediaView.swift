@@ -18,6 +18,8 @@ struct MediaView: View {
     @State private var scrub: Double?
     @State private var backTaps = 0
     @State private var forwardTaps = 0
+    /// What play or pause should show until the player confirms it.
+    @State private var expectedPlaying: Bool?
     /// What shows in place of the player, when one is open.
     @State private var panel: Panel?
 
@@ -149,6 +151,9 @@ struct MediaView: View {
                             .background {
                                 if !waveform { waveformBars(animating: animating, time: time).opacity(0.3) }
                             }
+                    }
+                    if !inline, let sound = media.appSound, let app = now.appBundleID {
+                        PlayerVolume(sound: sound, app: app)
                     }
                     if waveform { liveWaveform(animating: animating, time: time) }
                 }
@@ -375,43 +380,55 @@ struct MediaView: View {
     /// (podcasts, audiobooks). `modes` puts shuffle and repeat at either end.
     private func controls(_ now: NowPlaying, modes: Bool) -> some View {
         let interval = now.skipsByInterval
-        return HStack(spacing: modes ? 22 : 30) {
+        // The button turns at the click; the player's own answer takes a moment to come back.
+        let playing = expectedPlaying ?? now.isPlaying
+        return HStack(spacing: modes ? 18 : 26) {
             if modes { shuffleButton(size: 13) }
             Button {
                 backTaps += 1
                 media.send(interval ? .skipBackward : .previousTrack)
             } label: {
-                ThemeSymbol(interval ? "gobackward.15" : "backward.fill")
-                    .symbolEffect(.bounce.down, value: backTaps)
+                SkipSymbol(name: interval ? "gobackward.15" : "backward.fill", direction: -1, taps: backTaps)
+                    .frame(width: 34, height: 34)
             }
+            .buttonStyle(PlayerPressStyle(diameter: 38))
             .accessibilityLabel(interval ? "Reculer de 15 secondes" : "Morceau précédent")
             Button {
+                expectedPlaying = !playing
                 media.send(.togglePlayPause)
             } label: {
-                ThemeSymbol(now.isPlaying ? "pause.fill" : "play.fill")
-                    .themeFont(.body, size: 18, weight: .bold)
-                    .contentTransition(.symbolEffect(.replace.downUp))
+                MorphingSymbol(name: playing ? "pause.fill" : "play.fill")
+                    .font(.system(size: 18, weight: .bold))
                     // On an ink disc, the glyph is the notch's own color; on accent or artwork, onAccent.
                     .foregroundStyle(
                         theme.seekBar.fill == .ink ? theme.surface.color.color : theme.color(.onAccent)
                     )
-                    .frame(width: 40, height: 40)
+                    .frame(width: 42, height: 42)
                     .background(tint, in: Circle())
             }
-            .accessibilityLabel(now.isPlaying ? "Pause" : "Lecture")
+            .buttonStyle(PlayerPressStyle(diameter: 48))
+            .accessibilityLabel(playing ? "Pause" : "Lecture")
             Button {
                 forwardTaps += 1
                 media.send(interval ? .skipForward : .nextTrack)
             } label: {
-                ThemeSymbol(interval ? "goforward.15" : "forward.fill")
-                    .symbolEffect(.bounce.down, value: forwardTaps)
+                SkipSymbol(name: interval ? "goforward.15" : "forward.fill", direction: 1, taps: forwardTaps)
+                    .frame(width: 34, height: 34)
             }
+            .buttonStyle(PlayerPressStyle(diameter: 38))
             .accessibilityLabel(interval ? "Avancer de 15 secondes" : "Morceau suivant")
             if modes { repeatButton(size: 13) }
         }
         .themeFont(.body, size: 17, weight: .semibold)
-        .buttonStyle(PressableButtonStyle())
         .disabled(!media.hasControls)
+        // The player's answer, or two seconds without one, settles the question.
+        .onChange(of: now.isPlaying) { expectedPlaying = nil }
+        .onChange(of: now.title) { expectedPlaying = nil }
+        .task(id: expectedPlaying) {
+            guard expectedPlaying != nil else { return }
+            try? await Task.sleep(for: .seconds(2.5))
+            if !Task.isCancelled { expectedPlaying = nil }
+        }
     }
 
     /// Lit in the cover's color while on.
@@ -448,7 +465,7 @@ struct MediaView: View {
                 .frame(width: size + 9, height: size + 7)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(PressableButtonStyle())
+        .buttonStyle(PlayerPressStyle(diameter: size + 15))
         .animation(.easeOut(duration: 0.15), value: lit)
     }
 
