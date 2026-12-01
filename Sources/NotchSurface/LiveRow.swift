@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT
+import NotchCore
+import NotchTheme
+import SwiftUI
+
+/// Several live activities at once in a floating pill, each in its own bubble, as the iPhone's
+/// Dynamic Island splits for two, only with the room a desktop screen has. The pill grows and
+/// shrinks with their number. Pointing at a bubble opens its tab; clicking does too.
+struct LiveRow<Label: View>: View {
+    let activities: [Activity]
+    /// How many didn't fit.
+    let hidden: Int
+    let point: (FeatureID?) -> Void
+    let choose: (FeatureID) -> Void
+    /// What a bubble holds for an activity with no shape of its own.
+    @ViewBuilder let label: (Activity) -> Label
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: LiveRowLayout.spacing) {
+            ForEach(activities, id: \.feature) { activity in
+                bubble(activity)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
+            }
+            if hidden > 0 {
+                Text("+\(hidden)")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .frame(width: LiveRowLayout.moreWidth)
+            }
+        }
+        .padding(.horizontal, LiveRowLayout.inset)
+        .animation(reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.18), value: activities.map(\.feature))
+    }
+
+    private func bubble(_ activity: Activity) -> some View {
+        Group {
+            if NotchMetrics.isPrint(activity) {
+                PrinterPill(activity: activity)
+            } else if NotchMetrics.isMusic(activity) {
+                MusicPill(activity: activity)
+            } else {
+                label(activity).padding(.horizontal, 10)
+            }
+        }
+        .frame(width: LiveRowLayout.width(of: activity), height: LiveRowLayout.bubbleHeight)
+        .background(.white.opacity(0.1), in: Capsule())
+        .contentShape(Capsule())
+        .onHover { point($0 ? activity.feature : nil) }
+        .onTapGesture { if let feature = activity.feature { choose(feature) } }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// The row's measures, which both the pill's size and its drawing follow.
+enum LiveRowLayout {
+    /// The pill's height while it shows several activities.
+    static let height: CGFloat = 32
+    static let bubbleHeight: CGFloat = 26
+    static let spacing: CGFloat = 4
+    static let inset: CGFloat = 3
+    static let moreWidth: CGFloat = 26
+    /// The row never takes more than this, nor more than most of a narrow screen.
+    static let widest: CGFloat = 1100
+
+    static func width(of activity: Activity) -> CGFloat {
+        if NotchMetrics.isPrint(activity) { return 188 }
+        if NotchMetrics.isMusic(activity) { return 104 }
+        return min(max(NotchMetrics.labelWidth(for: activity) + 22, 76), 240)
+    }
+
+    /// The same places every time, whatever came first: what's playing, the print, the timer, the
+    /// calendar, then the rest by name.
+    static func ordered(_ activities: [Activity]) -> [Activity] {
+        let places: [FeatureID] = [.media, .printer, .timer, .calendar]
+        func rank(_ activity: Activity) -> (Int, String) {
+            (activity.feature.flatMap(places.firstIndex(of:)) ?? places.count, activity.feature?.rawValue ?? "")
+        }
+        return activities.sorted { rank($0) < rank($1) }
+    }
+
+    /// What fits in `limit`, the most urgent first in, in their places; and how many are left over.
+    static func fit(_ activities: [Activity], in limit: CGFloat) -> (shown: [Activity], hidden: Int, width: CGFloat) {
+        var shown: [Activity] = []
+        var used = inset * 2
+        for activity in activities {
+            let next = used + width(of: activity) + (shown.isEmpty ? 0 : spacing)
+            let reserve = shown.count + 1 < activities.count ? moreWidth + spacing : 0
+            guard shown.isEmpty || next + reserve <= limit else { break }
+            shown.append(activity)
+            used = next
+        }
+        let hidden = activities.count - shown.count
+        if hidden > 0 { used += moreWidth + spacing }
+        return (ordered(shown), hidden, used)
+    }
+}

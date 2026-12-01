@@ -135,6 +135,13 @@ struct NotchMetrics: Equatable {
     func size(for state: NotchState, expanded: CGSize = NotchPreferences.defaultExpandedSize) -> CGSize {
         guard let resting = state.restingActivity else { return size(for: state.presentation, expanded: expanded) }
         let growth = state.presentation == .hoverArmed ? Self.hoverGrowth : .zero
+        // A floating pill shows several ongoing activities side by side, and grows taller for them.
+        if notch == nil {
+            let row = row(for: state)
+            if row.shown.count > 1 {
+                return CGSize(width: row.width + growth.width, height: LiveRowLayout.height + growth.height)
+            }
+        }
         let width =
             notch == nil
             ? Self.isPrint(resting)
@@ -144,6 +151,13 @@ struct NotchMetrics: Equatable {
             : housing.width + Self.tab(for: resting)
         return CGSize(width: width + growth.width, height: housing.height + growth.height)
     }
+
+    /// What the resting pill shows of the ongoing activities, and how wide.
+    func row(for state: NotchState) -> (shown: [Activity], hidden: Int, width: CGFloat) {
+        LiveRowLayout.fit(state.restingActivities, in: rowLimit)
+    }
+
+    private var rowLimit: CGFloat { min(LiveRowLayout.widest, screen.width * 0.7) }
 
     /// How far the shape sits right of center: half an ongoing activity's tab, so the tab reaches out
     /// on the right while the rest stays over the camera. Zero otherwise.
@@ -200,7 +214,10 @@ struct NotchMetrics: Equatable {
         let largest = [
             size(for: .hoverArmed),
             CGSize(width: housing.width + Self.activityWing * 2, height: housing.height + Self.meterDepth),
-            CGSize(width: Self.pillMaxWidth, height: housing.height),
+            CGSize(width: Self.pillMaxWidth, height: max(housing.height, LiveRowLayout.height)),
+            CGSize(
+                width: notch == nil ? rowLimit + Self.hoverGrowth.width : 0,
+                height: max(housing.height, LiveRowLayout.height)),
             // An ongoing tab reaches out on one side, so it needs that much room on both.
             CGSize(width: housing.width + Self.ongoingTab * 2, height: housing.height),
             size(for: .expanded(tab: .media), expanded: NotchPreferences.maximumExpandedSize),

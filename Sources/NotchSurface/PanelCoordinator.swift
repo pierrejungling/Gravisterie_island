@@ -40,7 +40,7 @@ public final class PanelCoordinator {
                 rebuild()
             }
             broadcast(.setTabs(tabs))
-            broadcast(.setOngoing(shownOngoing))
+            broadcast(.setOngoings(shownOngoings))
             onPresentationsChange?(presentations)
         }
     }
@@ -131,12 +131,12 @@ public final class PanelCoordinator {
                 ongoing.insert((feature, activity), at: place)
             }
         }
-        broadcast(.setOngoing(shownOngoing))
+        broadcast(.setOngoings(shownOngoings))
     }
 
-    /// The newest ongoing activity whose feature is enabled.
-    private var shownOngoing: Activity? {
-        ongoing.last { preferences.isEnabled($0.feature) }?.activity
+    /// The ongoing activities of the enabled features, the newest (and most urgent) first.
+    private var shownOngoings: [Activity] {
+        ongoing.reversed().filter { preferences.isEnabled($0.feature) }.map(\.activity)
     }
 
     /// Opens every closed notch and closes it again, to preview the open and close animation. Only
@@ -170,7 +170,7 @@ public final class PanelCoordinator {
             }
             controller.hidesFromCapture = hidesFromCapture
             controller.engine.send(.setTabs(preferences.tabs))
-            controller.engine.send(.setOngoing(shownOngoing))
+            controller.engine.send(.setOngoings(shownOngoings))
             for reason in suspensions { controller.engine.send(.suspend(reason)) }
             controller.engine.send(.show)
             return controller

@@ -94,7 +94,7 @@ struct NotchView: View {
                 live(activity)
                     .transition(.opacity)
             } else if let resting {
-                live(resting, ongoing: true)
+                restingContent(resting)
                     .transition(.opacity)
             }
         }
@@ -150,6 +150,7 @@ struct NotchView: View {
         // Only an ongoing activity coming, going, or changing kind animates. A title updating in place,
         // like a speed every second, redraws once instead of running a spring each time.
         .animation(activityMotion, value: resting.map { [$0.feature?.rawValue, $0.symbol] })
+        .animation(activityMotion, value: engine.state.restingActivities.map(\.feature))
         .animation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.8), value: dropTargeted)
         // Closing ends editing and the drawer, so the notch opens on a tab next time.
         .onChange(of: presentation.openTab == nil) { _, closed in
@@ -167,6 +168,21 @@ struct NotchView: View {
         }
         .padding(.top, metrics.topInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// One ongoing activity, or on a floating pill all of them side by side.
+    @ViewBuilder private func restingContent(_ resting: Activity) -> some View {
+        let row = metrics.row(for: engine.state)
+        if metrics.notch == nil, row.shown.count > 1 {
+            LiveRow(
+                activities: row.shown, hidden: row.hidden,
+                point: { engine.send(.point($0)) }, choose: { engine.send(.selectTab($0)) }
+            ) { label($0) }
+            .frame(maxHeight: .infinity)
+            .foregroundStyle(.themeInk)
+        } else {
+            live(resting, ongoing: true)
+        }
     }
 
     /// `resting` is a resting notch showing an ongoing activity, which takes a live activity's shape.

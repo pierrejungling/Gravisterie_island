@@ -180,6 +180,11 @@ public enum NotchEvent: Hashable, Sendable {
     case activity(Activity)
     /// The activity the resting notch shows until it's replaced or cleared (nil).
     case setOngoing(Activity?)
+    /// Every ongoing activity at once, the most urgent first; a resting pill shows them side by
+    /// side.
+    case setOngoings([Activity])
+    /// The pointer is on one ongoing activity among several (nil: on none in particular).
+    case point(FeatureID?)
     /// The enabled features changed, in tab order.
     case setTabs([FeatureID])
     case suspend(SuspendReason)
@@ -224,15 +229,26 @@ public struct NotchState: Hashable, Sendable {
     /// Shown by the resting notch instead of hiding behind the camera housing, while its feature
     /// is enabled. One-shot activities show over it.
     public private(set) var ongoing: Activity?
+    /// All of them, the most urgent first.
+    public private(set) var ongoings: [Activity] = []
+    /// The activity under the pointer among several, whose tab hovering opens.
+    public private(set) var pointed: FeatureID?
 
     public init() {}
+
+    /// The ongoing activities a resting notch can show side by side.
+    public var restingActivities: [Activity] {
+        guard presentation == .compact || presentation == .hoverArmed else { return [] }
+        return ongoings.filter(shows)
+    }
 
     /// The ongoing activity the notch shows right now: while it rests, and while the pointer is on it
     /// on the way to opening (so the notch doesn't shrink out from under the pointer), and only for
     /// an enabled feature.
     public var restingActivity: Activity? {
-        guard presentation == .compact || presentation == .hoverArmed, let ongoing, shows(ongoing) else { return nil }
-        return ongoing
+        guard presentation == .compact || presentation == .hoverArmed else { return nil }
+        if let ongoing, shows(ongoing) { return ongoing }
+        return ongoings.first(where: shows)
     }
 
     /// Applies one event and returns the effects to run. Pure: no clocks, no I/O.
@@ -244,6 +260,8 @@ public struct NotchState: Hashable, Sendable {
         }
         let before = presentation
         var effects = transition(on: event)
+        // A bubble that left the screen never says the pointer left it.
+        if presentation.openTab != nil || event == .pointerExited { pointed = nil }
         // Leaving a state cancels the deadline it owned, so at most one deadline is ever pending.
         if let owned = before.deadline, owned != presentation.deadline, event != .deadline(owned) {
             effects.insert(.cancel(owned), at: 0)
@@ -275,6 +293,14 @@ public struct NotchState: Hashable, Sendable {
             }
         case (_, .setOngoing(let activity)):
             ongoing = activity
+            ongoings = activity.map { [$0] } ?? []
+        case (_, .setOngoings(let activities)):
+            ongoing = activities.first
+            ongoings = activities
+        case (_, .point(let feature)):
+            pointed = feature.flatMap { tabs.contains($0) ? $0 : nil }
+            // Moving from one bubble to the next while about to open changes what opens.
+            if presentation == .hoverArmed, let pointed { lastTab = pointed }
 
         // Suspending, attaching, and detaching win over everything else.
         case (_, .suspend(let reason)):
@@ -299,11 +325,11 @@ public struct NotchState: Hashable, Sendable {
         // Opening; with no tabs enabled there is nothing to open, so hovering doesn't arm. Like a
         // live activity, an ongoing one opens the feature that shows it.
         case (.compact, .pointerEntered) where !tabs.isEmpty:
-            lastTab = restingActivity?.feature ?? lastTab
+            lastTab = pointed ?? restingActivity?.feature ?? lastTab
             presentation = .hoverArmed
             return [.schedule(.hoverDwell, after: NotchTiming.hoverDwell)]
         case (.compact, .clicked):
-            open(restingActivity?.feature ?? lastTab)
+            open(pointed ?? restingActivity?.feature ?? lastTab)
         case (.transient(let activity), .pointerEntered) where !tabs.isEmpty:
             // Hovering a live activity opens the feature that raised it, or the last tab for a
             // system activity.
