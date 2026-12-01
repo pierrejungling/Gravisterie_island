@@ -75,6 +75,16 @@ struct MediaSessionsTests {
         #expect(!VideoCover.listScript(.safari).contains("& tab &"))
     }
 
+    @Test func withNoSystemPlayerWhatPlaysStandsIn() {
+        let safari = session("com.apple.Safari", playing: true, active: false)
+        let music = session("com.apple.Music", playing: true, active: false)
+        #expect(MediaSession.standIn(in: [safari, music], showing: nil) == music)
+        let paused = session("com.apple.Music", playing: false, active: false)
+        #expect(MediaSession.standIn(in: [safari, paused], showing: nil) == safari)
+        #expect(MediaSession.standIn(in: [paused], showing: "t") == paused, "what was shown stays, paused")
+        #expect(MediaSession.standIn(in: [paused], showing: nil) == nil, "an old pause isn't brought up")
+    }
+
     @Test func theListReadsTheHelpersJSONPlayingFirst() throws {
         let json = #"[{"id":"b","app":"b","name":"B","title":"two","artist":"","playing":false,"active":true,"artwork":""},{"id":"a","app":"a","name":"A","title":"one","artist":"x","playing":true,"active":false,"artwork":""}]"#
         let sessions = try #require(SessionsHelper.parse(Data(json.utf8)))

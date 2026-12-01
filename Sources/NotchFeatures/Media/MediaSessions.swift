@@ -60,6 +60,12 @@ public struct MediaSession: Decodable, Identifiable, Hashable, Sendable {
         .sorted(by: order)
     }
 
+    /// What stands in for a missing system player: something playing, Music first; else what was
+    /// already shown, now paused.
+    static func standIn(in sessions: [MediaSession], showing title: String?) -> MediaSession? {
+        sessions.filter(\.playing).min(by: chipOrder) ?? sessions.first { $0.title == title }
+    }
+
     /// The one the player is on: the user's pick while it's still there, else Music.
     static func chosen(in sessions: [MediaSession], picked: String?) -> MediaSession? {
         sessions.first { $0.id == picked } ?? sessions.first(where: \.isMusic)

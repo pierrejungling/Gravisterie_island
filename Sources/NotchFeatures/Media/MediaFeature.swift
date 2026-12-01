@@ -63,6 +63,11 @@ public final class MediaFeature: NotchFeature {
     private var selectedArtwork: NSImage?
     private var selectedAccent: RGB?
     @ObservationIgnored private var selectedCover = ""
+    /// What the adapter last reported: the system's player, or nothing.
+    @ObservationIgnored private var systemReport: NowPlaying?
+    /// `nowPlaying` comes from the sessions list, macOS having no player of its own just then.
+    @ObservationIgnored private var followsSessions = false
+    @ObservationIgnored private var sessionsFallback: Task<Void, Never>?
     @ObservationIgnored private var sessionsHelper = SessionsHelper.bundled(in: .main)
     @ObservationIgnored private var sessionsWatch: Task<Void, Never>?
     public private(set) var artwork: NSImage?
@@ -192,7 +197,12 @@ public final class MediaFeature: NotchFeature {
     /// The session a command has to be walked to: the picked one, or a browser playing as the
     /// system's own.
     private var target: MediaSession? {
-        selected ?? sessions.first { $0.active && BrowserPlayer(rawValue: $0.app) != nil }
+        if let selected { return selected }
+        // Without a system player a plain command would go nowhere: walk it to the session shown.
+        if followsSessions {
+            return sessions.first { $0.app == nowPlaying?.appBundleID && $0.title == nowPlaying?.title }
+        }
+        return sessions.first { $0.active && BrowserPlayer(rawValue: $0.app) != nil }
     }
 
     public func send(_ command: MediaCommand) {
@@ -399,6 +409,7 @@ public final class MediaFeature: NotchFeature {
         // or turning it back on), so a one-off failure doesn't need ILoveNotch relaunched.
         if let adapter, startStream(adapter) {
             source = .adapter
+            watchWithoutSystemPlayer()  // until the stream names a player
             return
         }
         source = .fallback
@@ -411,6 +422,8 @@ public final class MediaFeature: NotchFeature {
         stream?.terminate()
         notificationTokens.forEach(DistributedNotificationCenter.default().removeObserver)
         notificationTokens = []
+        stopSessionsFallback()
+        systemReport = nil
         receive(nil)
     }
 
@@ -437,7 +450,7 @@ public final class MediaFeature: NotchFeature {
             do {
                 for try await line in lines {
                     let now = parser.consume(line)
-                    await self?.receive(now)
+                    await self?.report(system: now)
                 }
             } catch {
                 // The pipe closes when the helper exits; streamEnded handles that.
@@ -458,6 +471,7 @@ public final class MediaFeature: NotchFeature {
         }
         Log.features.error("Media helper exited with status \(status, privacy: .public); using the fallback")
         source = .fallback
+        stopSessionsFallback()
         // The fallback follows only Music and Spotify. Any other app's track (a browser's) would stay
         // on screen as playing, its time running and its buttons dead, until ILoveNotch relaunched.
         if scriptedPlayer == nil { receive(nil) }
@@ -492,6 +506,41 @@ public final class MediaFeature: NotchFeature {
     }
 
     // MARK: Sessions
+
+    /// One report from the adapter. macOS sometimes has no player of its own while apps are playing:
+    /// the closed notch then follows the sessions list instead of going blank.
+    private func report(system now: NowPlaying?) {
+        systemReport = now
+        guard let now else { return watchWithoutSystemPlayer() }
+        stopSessionsFallback()
+        receive(now)
+    }
+
+    private func stopSessionsFallback() {
+        sessionsFallback?.cancel()
+        sessionsFallback = nil
+        followsSessions = false
+    }
+
+    /// Reads the list every few seconds, only while the adapter has nothing to say.
+    private func watchWithoutSystemPlayer() {
+        guard sessionsFallback == nil, let helper = sessionsHelper else {
+            if sessionsHelper == nil { receive(nil) }
+            return
+        }
+        sessionsFallback = Task { [weak self] in
+            while !Task.isCancelled {
+                let read = await helper.read()
+                guard !Task.isCancelled, let self, systemReport == nil else { return }
+                if let read {
+                    let pick = MediaSession.standIn(in: read, showing: nowPlaying?.title)
+                    followsSessions = pick != nil
+                    receive(pick?.nowPlaying)
+                }
+                try? await Task.sleep(for: .seconds(3), tolerance: .seconds(1))
+            }
+        }
+    }
 
     /// Reads the list every two seconds while the tab shows, and not at all otherwise.
     private func watchSessions() {
@@ -575,7 +624,7 @@ public final class MediaFeature: NotchFeature {
     /// The active session is the one the adapter reports, since its commands go there: same app and
     /// same title. The helper's own answer isn't reliable.
     private func marked(_ read: [MediaSession]) -> [MediaSession] {
-        MediaSession.marking(read, active: source == .adapter ? nowPlaying : nil).map { session in
+        MediaSession.marking(read, active: source == .adapter && !followsSessions ? nowPlaying : nil).map { session in
             var session = session
             if session.artwork.isEmpty { session.artwork = cover(for: session) }
             return session
