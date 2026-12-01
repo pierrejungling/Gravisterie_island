@@ -122,12 +122,14 @@ final class PrinterCamera {
 
     /// The printer signs its own certificate. The first one met is remembered for this printer, and
     /// any other is refused after that, so the access code only ever goes to the same machine.
-    private static func tls(for serial: String) -> NWProtocolTLS.Options {
+    /// The check runs off the main thread, so neither this nor its block belongs to the main actor:
+    /// a block that did would stop the app the moment macOS called it.
+    private nonisolated static func tls(for serial: String) -> NWProtocolTLS.Options {
         let options = NWProtocolTLS.Options()
         let key = "printer.camera.certificate.\(serial)"
         sec_protocol_options_set_verify_block(
             options.securityProtocolOptions,
-            { _, trust, done in
+            { @Sendable _, trust, done in
                 let chain = SecTrustCopyCertificateChain(sec_trust_copy_ref(trust).takeRetainedValue()) as? [SecCertificate]
                 guard let leaf = chain?.first else { return done(false) }
                 let print = SHA256.hash(data: SecCertificateCopyData(leaf) as Data)
