@@ -88,6 +88,12 @@ targets:
       - target: NowPlayingSessions
         embed: true
         link: false
+      # The fan helper, copied to a folder only the system can write when the user turns fan control on.
+      - target: FanHelper
+        embed: true
+        link: false
+        copy:
+          destination: executables
     settings:
       groups: [app]
       base:
@@ -122,6 +128,25 @@ targets:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) APP_STORE
         INFOPLIST_FILE: App/AppStore/Info.plist
         CODE_SIGN_ENTITLEMENTS: App/AppStore/OpenNotch.entitlements
+
+  # Runs with administrator rights, only once installed from the Sensors tab, to set fan speeds. The
+  # two shared files are the same ones the app compiles, so both sides speak the same protocol.
+  FanHelper:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Helpers/FanHelper
+      - path: Sources/NotchFeatures/Sensors/FanProtocol.swift
+      - path: Sources/NotchFeatures/Sensors/SensorReaders.swift
+    settings:
+      base:
+        PRODUCT_NAME: gravisterie-fan-helper
+        PRODUCT_BUNDLE_IDENTIFIER: be.gravisterie.island.fan-helper
+        SWIFT_VERSION: "6.0"
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
 
   NowPlayingSessions:
     type: framework

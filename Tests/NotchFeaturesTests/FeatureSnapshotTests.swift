@@ -264,6 +264,13 @@ struct FeatureSnapshotTests {
         #expect(sensors.history.count >= 2, "it reads while its tab is on screen")
         try render(sensors.view, name: "sensors", settles: true)
         try render(sensors.view, name: "sensors-wide", size: CGSize(width: 640, height: 240), settles: true)
+        sensors.helper = .missing
+        try render(sensors.view, name: "sensors-nohelper", size: CGSize(width: 640, height: 240), settles: true)
+        sensors.helper = .ready
+        sensors.fanMode = .manual
+        sensors.manualPercent = 65
+        try render(sensors.view, name: "sensors-manual", size: CGSize(width: 640, height: 240), settles: true)
+        try render(sensors.view, name: "sensors-manual-narrow", settles: true)
         sensors.phase = .stopped
     }
 

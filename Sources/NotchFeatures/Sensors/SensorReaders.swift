@@ -82,6 +82,31 @@ final class SMCReader: @unchecked Sendable {
         }
     }
 
+    /// Whether this Mac has `key` at all.
+    func has(_ key: String) -> Bool { value(key) != nil }
+
+    /// Writes a key, which only a program with administrator rights is allowed to do.
+    @discardableResult
+    func write(_ key: String, type: String, bytes: [UInt8]) -> Bool {
+        guard key.utf8.count == 4, type.utf8.count == 4, (1...32).contains(bytes.count) else { return false }
+        let code = key.utf8.reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+        let kind = type.utf8.reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+        var ask = [UInt8](repeating: 0, count: 80)
+        Self.put(&ask, 0, code)
+        Self.put(&ask, 28, UInt32(bytes.count))
+        Self.put(&ask, 32, kind)
+        ask[42] = 6
+        for (index, byte) in bytes.enumerated() { ask[48 + index] = byte }
+        return call(ask) != nil
+    }
+
+    func writeByte(_ key: String, _ value: UInt8) -> Bool { write(key, type: "ui8 ", bytes: [value]) }
+
+    func writeFloat(_ key: String, _ value: Float) -> Bool {
+        let bits = value.bitPattern
+        return write(key, type: "flt ", bytes: (0..<4).map { UInt8((bits >> UInt32(8 * $0)) & 255) })
+    }
+
     func fans() -> [FanReading] {
         let count = Int(value("FNum") ?? 0)
         return (0..<count).compactMap { index in

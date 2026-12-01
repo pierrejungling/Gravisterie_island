@@ -18,7 +18,11 @@ struct SensorsView: View {
                     let tall = space.size.height >= 170
                     let wide = space.size.width >= 520
                     VStack(spacing: tall ? 10 : 6) {
-                        if tall { header(now) }
+                        if tall { header(now, showsTitle: wide || sensors.fanMode != .manual) }
+                        if tall, let note = sensors.fanNote {
+                            Text(note).themeFont(.body, size: 10.5).foregroundStyle(.orange)
+                                .frame(maxWidth: .infinity, alignment: .leading).lineLimit(2)
+                        }
                         if tall && wide {
                             HStack(alignment: .top, spacing: 16) {
                                 temperatures(now).frame(width: 150)
@@ -65,10 +69,11 @@ struct SensorsView: View {
 
     // MARK: Header
 
-    private func header(_ now: SensorSnapshot) -> some View {
+    private func header(_ now: SensorSnapshot, showsTitle: Bool) -> some View {
         HStack(spacing: 8) {
-            Text("Capteurs").themeFont(.display, size: 14, weight: .bold)
+            if showsTitle { Text("Capteurs").themeFont(.display, size: 14, weight: .bold) }
             Spacer(minLength: 0)
+            FanControl(sensors: sensors)
             if let watts = now.watts {
                 HStack(spacing: 3) {
                     Image(systemName: "bolt.fill").foregroundStyle(.yellow)
@@ -295,5 +300,82 @@ private struct HistoryGraph: View {
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// What can be done to the fans: nothing until the helper is installed, then automatic, the top
+/// speed, or a speed of one's own.
+private struct FanControl: View {
+    let sensors: SensorsFeature
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var highlight
+
+    var body: some View {
+        Group {
+            switch sensors.helper {
+            case .unknown: EmptyView()
+            case .missing: chip("Piloter les ventilateurs", "fan", sensors.installHelper)
+                .help("Installe un petit programme d'assistance, avec ton mot de passe, pour imposer une vitesse aux ventilateurs.")
+            case .outdated: chip("Mettre à jour le pilotage", "arrow.triangle.2.circlepath", sensors.installHelper)
+            case .working:
+                HStack(spacing: 5) {
+                    ProgressView().controlSize(.mini)
+                    Text("En attente du mot de passe…").themeFont(.body, size: 10.5).foregroundStyle(.themeSecondary)
+                }
+            case .ready: controls
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: sensors.helper)
+    }
+
+    private func chip(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        ShelfChip(symbol: symbol, title: title, perform: action)
+    }
+
+    private var controls: some View {
+        HStack(spacing: 8) {
+            if sensors.fanMode == .manual {
+                HStack(spacing: 5) {
+                    Slider(
+                        value: Binding(get: { sensors.manualPercent }, set: { sensors.setManual($0) }),
+                        in: 0...100
+                    )
+                    .controlSize(.mini).frame(width: 86)
+                    Text("\(Int(sensors.manualPercent.rounded())) %").themeFont(.body, size: 10.5, weight: .semibold)
+                        .monospacedDigit().frame(width: 32, alignment: .trailing)
+                }
+                .transition(.opacity)
+            }
+            HStack(spacing: 2) {
+                segment("Auto", .auto, sensors.chooseAuto)
+                segment("Max", .maximum, sensors.chooseMaximum)
+                segment("Manuel", .manual, sensors.chooseManual)
+            }
+            .padding(2)
+            .background(Capsule().fill(.themeInk.opacity(0.1)))
+            .contextMenu {
+                Button("Retirer le pilotage des ventilateurs…", action: sensors.removeHelper)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: sensors.fanMode)
+    }
+
+    private func segment(_ title: String, _ mode: SensorsFeature.FanMode, _ action: @escaping () -> Void) -> some View {
+        let on = sensors.fanMode == mode
+        return Button(action: action) {
+            Text(title).themeFont(.body, size: 10.5, weight: .semibold)
+                .padding(.horizontal, 9).frame(height: 20)
+                .foregroundStyle(on ? ThemeStyle.themeOnAccent : .themeInk.opacity(0.75))
+                .background {
+                    if on {
+                        Capsule().fill(mode == .auto ? AnyShapeStyle(ThemeStyle.themeAccent) : AnyShapeStyle(Color.orange))
+                            .matchedGeometryEffect(id: "fan-mode", in: highlight)
+                    }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PlayerPressStyle(diameter: 0))
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
