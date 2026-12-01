@@ -93,6 +93,12 @@ final class LightEmitter {
         for id in keyboardIDs { _ = f(client, Self.keyboardSel, NSNumber(value: value), key as NSString, id) }
     }
 
+    /// Le rétroéclairage du clavier suit lui aussi l'état d'affichage global : on le garde allumé
+    /// pour que seul le logo respire.
+    private func pinKeyboards() {
+        setForKeyboards(Key.logicalState, Double(State.unblank.rawValue))
+    }
+
     /// Niveau actuel du logo, de 0 à 1.
     var factor: Double? {
         guard let dict = value(Key.pwmState) as? [String: Any] else { return nil }
@@ -112,6 +118,7 @@ final class LightEmitter {
         }
         set(Key.fadeDuration, max(0.05, duration))
         set(Key.logicalState, Double(state.rawValue))
+        pinKeyboards()
         lastState = state
     }
 
@@ -120,6 +127,7 @@ final class LightEmitter {
         set(Key.fadeDuration, 1e9)
         let o = lastState.opposite
         set(Key.logicalState, Double(o.rawValue))
+        pinKeyboards()
         lastState = o
     }
 
