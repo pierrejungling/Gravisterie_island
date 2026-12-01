@@ -296,16 +296,12 @@ struct IslandDisplayTests {
         #expect(!open.flushTop && open.gapEnd == 0, "open, one pill hung from the island's height")
     }
 
-    @Test func theIslandsWingsAreCompactAndEvenSoTheCameraStaysCentered() {
+    @Test func theIslandsMarksAllSitAtTheLeftOfTheCamera() {
         let print = Activity(feature: .printer, symbol: "printer.fill", title: "42 %", level: 0.42, duration: .zero)
         let song = Activity(feature: .media, symbol: "music.note", title: "Song", duration: .zero)
-        var state = NotchState()
-        _ = state.handle(.show)
         for set in [[print], [song, print]] {
-            _ = state.handle(.setOngoings(set))
             let wings = islandMac.wings(for: set)
-            #expect(wings.compact && wings.left == wings.right)
-            #expect(islandMac.offset(for: state) == 0)
+            #expect(wings.compact && wings.right == 0 && wings.left > 0)
             #expect(wings.span < 160, "an island's wings stay out of the menu bar's way")
         }
     }

@@ -18,7 +18,7 @@ struct WingLayout: Equatable {
     var items: [Item] = []
     var hidden = 0
     /// A floating island's wings: one mark each, as the iPhone's Dynamic Island keeps them, and as
-    /// wide on one side as on the other so the camera stays at the middle.
+    /// at the left of the camera, where the menu bar leaves room.
     var compact = false
     /// How far the shape reaches past each side of the camera housing.
     var left: CGFloat = 0
@@ -45,7 +45,7 @@ struct WingLayout: Equatable {
             layout = measured(shown, compact)
             layout.hidden = ordered.count - shown.count
             layout.right += moreWidth + spacing
-            if compact { layout.left = max(layout.left, layout.right); layout.right = layout.left }
+            if compact { layout.left += moreWidth + spacing; layout.right = 0 }
         }
         return layout
     }
@@ -60,15 +60,10 @@ struct WingLayout: Equatable {
         var layout = WingLayout(items: items)
         layout.compact = compact
         if compact {
-            // One mark per activity, shared out around the camera: the first at the left, the next
-            // at the right, and so on.
-            func side(_ parity: Int) -> CGFloat {
-                let widths = items.indices.filter { $0 % 2 == parity }.map { items[$0].glyph }
-                return widths.reduce(0, +) + spacing * CGFloat(max(widths.count - 1, 0)) + outer + inner
-            }
-            let wide = max(side(0), side(1))
-            layout.left = wide
-            layout.right = wide
+            // One mark per activity, all at the left of the camera: the right is left to the island.
+            let widths = items.map(\.glyph)
+            layout.left = widths.reduce(0, +) + spacing * CGFloat(max(widths.count - 1, 0)) + outer + inner
+            layout.right = 0
             return layout
         }
         func total(_ widths: [CGFloat]) -> CGFloat {
@@ -135,25 +130,22 @@ struct NotchWings: View {
         if layout.compact { compactBody } else { wideBody }
     }
 
-    /// An island's wings: each activity one small mark, alternately left and right of the camera,
-    /// each half hugging the camera and the two as wide as each other.
+    /// An island's wings: each activity one small mark, all at the left of the camera, hugging it.
     private var compactBody: some View {
         let several = layout.items.count > 1
-        func marks(_ parity: Int) -> some View {
+        return HStack(spacing: 0) {
             HStack(spacing: WingLayout.spacing) {
-                ForEach(layout.items.indices.filter { $0 % 2 == parity }, id: \.self) { index in
+                ForEach(layout.items.indices, id: \.self) { index in
                     interactive(layout.items[index].activity, several) { mark(layout.items[index].activity) }
                 }
-                if parity == 1, layout.hidden > 0 {
+                if layout.hidden > 0 {
                     Text("+\(layout.hidden)").font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.7))
                 }
             }
-        }
-        return HStack(spacing: 0) {
-            marks(0).padding(.trailing, WingLayout.inner).frame(width: layout.left, alignment: .trailing)
+            .padding(.trailing, WingLayout.inner)
+            .frame(width: layout.left, alignment: .trailing)
             Color.clear.frame(width: housing)
-            marks(1).padding(.leading, WingLayout.inner).frame(width: layout.right, alignment: .leading)
         }
         .foregroundStyle(.white)
         .animation(reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.15), value: layout.items.map(\.activity.feature))
