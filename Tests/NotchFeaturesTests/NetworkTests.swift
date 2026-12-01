@@ -87,6 +87,7 @@ struct NetworkTests {
         let network = NetworkFeature(
             defaults: defaults, storeURL: folder.appending(path: "network.sqlite"), netSpeedURL: nil,
             readCounters: { counters })
+        network.closedNotch = .transfers  // off by default in Gravisterie Island
         var shown: [Activity?] = []
         var announced: [Activity] = []
         network.onOngoing = { shown.append($0) }

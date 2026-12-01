@@ -138,7 +138,7 @@ public final class NetworkFeature: NotchFeature {
         self.storeURL = storeURL
         self.netSpeedURL = netSpeedURL
         self.readCounters = readCounters
-        closedNotch = defaults.string(forKey: Self.closedNotchKey).flatMap(ClosedNotch.init) ?? .transfers
+        closedNotch = defaults.string(forKey: Self.closedNotchKey).flatMap(ClosedNotch.init) ?? .off
         range = defaults.string(forKey: Self.rangeKey).flatMap(HistoryRange.init) ?? .day
     }
 

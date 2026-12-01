@@ -54,6 +54,9 @@ final class RespireEngine {
         didSet { defaults.set(automaticOnBattery, forKey: "respire.automaticOnBattery"); slowTick() }
     }
 
+    /// The logo's level right now, 0 to 1, as macOS reports it; nil when it can't be read.
+    var logoLevel: Double? { emitter?.factor }
+
     private(set) var status = "Démarrage…"
 
     // MARK: Interne
