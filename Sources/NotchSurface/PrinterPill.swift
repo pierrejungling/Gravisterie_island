@@ -25,7 +25,7 @@ struct PrinterPill: View {
             measure(activity.caption, 11.5, .semibold) + measure(activity.detail, 11.5, .medium)
             + measure(activity.title, 12.5, .semibold)
         // The padding, the mark, the ring, the gaps, and some air between the two ends.
-        return min(max(words + 84, 170), 340)
+        return min(max(words + 84, 170), 400)
     }
 
     private var tint: Color {

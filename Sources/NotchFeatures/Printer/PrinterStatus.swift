@@ -259,6 +259,14 @@ struct PrinterStatus: Equatable {
     /// What the closed notch keeps showing while a job runs; nil otherwise.
     var ongoing: Activity? { stage.isBusy ? pill : nil }
 
+    /// "3 h 08 · fin 21:42": the time left and when that ends.
+    private var timing: String? {
+        guard stage.isBusy, !isDownloading, let minutesLeft, minutesLeft > 0 else { return nil }
+        let left = Self.duration(minutesLeft)
+        // Within a day the hour says enough; further off, the day is named too.
+        return end.map { "\(left) · fin \(Self.clock($0, now: minutesLeft < 24 * 60 ? $0 : .now))" } ?? left
+    }
+
     /// The job as the closed notch draws it: its status, the time left, the progress.
     var pill: Activity {
         let done = isDownloading ? download ?? 0 : stage == .finished ? 100 : percent
@@ -271,7 +279,7 @@ struct PrinterStatus: Equatable {
             }
         return Activity(
             feature: .printer, symbol: symbol, title: "\(done) %", level: Double(done) / 100, duration: .seconds(6),
-            detail: stage.isBusy && !isDownloading ? minutesLeft.flatMap { $0 > 0 ? Self.duration($0) : nil } : nil,
+            detail: timing,
             caption: word)
     }
 

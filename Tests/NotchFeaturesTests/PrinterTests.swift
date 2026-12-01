@@ -151,7 +151,7 @@ struct PrinterPillTests {
         printer.receive(Data(#"{"print":{"gcode_state":"PREPARE","mc_percent":0}}"#.utf8))
         #expect(pill?.caption == "Préparation")
         printer.receive(Data(#"{"print":{"gcode_state":"RUNNING","mc_percent":3,"mc_remaining_time":300}}"#.utf8))
-        #expect(pill?.title == "3 %" && pill?.detail == "5 h 00" && pill?.caption == "Impression")
+        #expect(pill?.title == "3 %" && pill?.detail?.hasPrefix("5 h 00 · fin ") == true && pill?.caption == "Impression")
         printer.receive(Data(#"{"print":{"gcode_state":"FINISH","mc_percent":100}}"#.utf8))
         #expect(pill?.caption == "Terminée" && pill?.symbol == "checkmark", "the result stays for a while")
         printer.receive(Data(#"{"print":{"gcode_state":"IDLE"}}"#.utf8))
