@@ -20,7 +20,7 @@
 		</dict>
 	</array>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Gravisterie Island works Music and Spotify from the notch: shuffle and repeat, what plays next, and playing a track again. It only talks to the app that's playing.</string>
+	<string>Gravisterie Island affiche, crée et modifie tes notes dans Notes, et commande Music, Spotify ou le navigateur qui est en train de lire.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Gravisterie Island listens to what's playing so the media waveform moves with the music, and so you can set each app's volume. Audio is processed on this Mac as it plays and is never recorded.</string>
 	<key>NSBonjourServices</key>

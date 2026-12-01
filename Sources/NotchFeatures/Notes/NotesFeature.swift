@@ -37,6 +37,7 @@ public final class NotesFeature: NotchFeature {
                 load()
             } else {
                 flush()
+                Task { [apple] in await apple.flush() }
             }
             if phase == .stopped { notes = [] }
         }
@@ -52,6 +53,11 @@ public final class NotesFeature: NotchFeature {
     public var quickNoteShortcut: Bool {
         didSet { defaults.set(quickNoteShortcut, forKey: Self.shortcutKey) }
     }
+    /// The tab shows Apple's Notes, with their iCloud sync, rather than the island's own files.
+    public var usesApple: Bool {
+        didSet { defaults.set(usesApple, forKey: Self.appleKey) }
+    }
+    @ObservationIgnored lazy var apple = AppleNotes(defaults: defaults)
     /// Where the notes are stored.
     public private(set) var directory: URL
     /// Whether `directory` is a folder the user chose rather than the app's own.
@@ -66,6 +72,7 @@ public final class NotesFeature: NotchFeature {
     private static let sortKey = "notes.sort"
     private static let shortcutKey = "notes.quickNoteShortcut"
     private static let folderKey = "notes.folderBookmark"
+    private static let appleKey = "notes.usesApple"
     @ObservationIgnored private let defaultDirectory: URL
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var unsaved: Set<Note.ID> = []
@@ -78,6 +85,8 @@ public final class NotesFeature: NotchFeature {
     public init(directory: URL? = nil, defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaultDirectory = directory ?? AppSupport.file("Notes")
+        // Tests pass a folder, and stay on the island's own notes.
+        usesApple = defaults.object(forKey: Self.appleKey) as? Bool ?? (directory == nil)
         sort = defaults.string(forKey: Self.sortKey).flatMap(NoteSort.init(rawValue:)) ?? .modified
         quickNoteShortcut = defaults.object(forKey: Self.shortcutKey) as? Bool ?? true
         let chosen = directory == nil ? defaults.data(forKey: Self.folderKey).flatMap(Self.resolve) : nil
@@ -87,7 +96,7 @@ public final class NotesFeature: NotchFeature {
         try? FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
     }
 
-    public var view: some View { NotesView(notes: self) }
+    public var view: some View { NotesSource(feature: self) }
 
     public var selected: Note? { notes.first { $0.id == selection } }
 
@@ -122,6 +131,10 @@ public final class NotesFeature: NotchFeature {
     /// Starts a note from the keyboard shortcut: reuses an empty selected note, and asks the editor
     /// for the keyboard.
     public func quickCapture() {
+        if usesApple, apple.connected {
+            wantsEditorFocus = true
+            return
+        }
         search = ""
         if selected?.isEmpty != true { add() }
         wantsEditorFocus = true

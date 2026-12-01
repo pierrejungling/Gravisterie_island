@@ -3,6 +3,22 @@ import AppKit
 import NotchTheme
 import SwiftUI
 
+/// Apple's notes, or the island's own.
+struct NotesSource: View {
+    let feature: NotesFeature
+
+    var body: some View {
+        if feature.usesApple {
+            AppleNotesView(feature: feature, apple: feature.apple)
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                ShelfChip(symbol: "apple.logo", title: "Notes Apple") { feature.usesApple = true }
+                NotesView(notes: feature)
+            }
+        }
+    }
+}
+
 /// The notes tab: the list on the left (each note's color, title, when it was edited, and first
 /// line; pinned notes on top) and the open note filling the right as a page (`NotePage`). Hovering
 /// a note shows its pin and delete buttons; the selection slides between notes. ↑↓ move through the
