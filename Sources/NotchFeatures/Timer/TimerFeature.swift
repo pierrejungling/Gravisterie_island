@@ -58,7 +58,7 @@ public struct Stopwatch: Equatable, Sendable {
 @MainActor
 @Observable
 public final class TimerFeature: NotchFeature {
-    public enum Mode: Sendable { case countdown, stopwatch, keepAwake }
+    public enum Mode: Sendable { case countdown, stopwatch, alarm, keepAwake }
 
     public let id = FeatureID.timer
     public var phase: FeaturePhase = .stopped
@@ -79,12 +79,32 @@ public final class TimerFeature: NotchFeature {
     @ObservationIgnored private var sleepObserver: NSObjectProtocol?
     /// Where the Mac says it's about to sleep.
     @ObservationIgnored private let workspace: NotificationCenter
+    @ObservationIgnored private let defaults: UserDefaults
+
+    /// The alarms, soonest first by the time of day.
+    public private(set) var alarms: [AlarmEntry] = []
+    /// The length of the last countdown started, which the wheels open on.
+    public private(set) var lastDuration: TimeInterval
+    @ObservationIgnored private var alarmTask: Task<Void, Never>?
+    @ObservationIgnored private var ringing: Task<Void, Never>?
+    private static let alarmsKey = "timer.alarms"
+    private static let durationKey = "timer.lastDuration"
 
     public static let presets: [TimeInterval] = [60, 180, 300, 600, 900, 1500, 2700, 3600]
     public static let awakePresets: [TimeInterval] = [1800, 3600, 7200, 14_400]
 
-    public init(workspace: NotificationCenter = NSWorkspace.shared.notificationCenter) {
+    public init(
+        workspace: NotificationCenter = NSWorkspace.shared.notificationCenter, defaults: UserDefaults = .standard
+    ) {
         self.workspace = workspace
+        self.defaults = defaults
+        lastDuration = defaults.object(forKey: Self.durationKey) as? Double ?? 300
+        if let data = defaults.data(forKey: Self.alarmsKey),
+            let saved = try? JSONDecoder().decode([AlarmEntry].self, from: data)
+        {
+            alarms = saved
+        }
+        scheduleAlarms()
     }
 
     public var view: some View { TimerView(timer: self) }
@@ -93,6 +113,8 @@ public final class TimerFeature: NotchFeature {
 
     /// Starts a countdown, replacing the one running, if any; `undoSwap` brings that one back.
     public func start(_ seconds: TimeInterval, now: Date = .now) {
+        lastDuration = seconds
+        defaults.set(seconds, forKey: Self.durationKey)
         replaced = countdown
         countdown = Countdown(
             total: seconds, endsAt: now.addingTimeInterval(seconds), remaining: seconds, startedAt: now)
@@ -159,6 +181,73 @@ public final class TimerFeature: NotchFeature {
         replaced = nil
         NSSound(named: "Glass")?.play()
         onActivity?(Activity(feature: .timer, symbol: "timer", title: "Timer done", duration: .seconds(4)))
+    }
+
+    // MARK: Alarms
+
+    /// The alarm that rings next, and when.
+    public func nextAlarm(after now: Date = .now) -> (alarm: AlarmEntry, at: Date)? {
+        alarms.compactMap { alarm in alarm.nextFire(after: now).map { (alarm, $0) } }.min { $0.1 < $1.1 }
+    }
+
+    public func addAlarm(hour: Int, minute: Int, days: Set<Int> = [], label: String? = nil) {
+        alarms.append(AlarmEntry(hour: hour, minute: minute, days: days, label: label))
+        alarms.sort { ($0.hour, $0.minute) < ($1.hour, $1.minute) }
+        alarmsChanged()
+    }
+
+    public func toggleAlarm(_ id: UUID) {
+        guard let index = alarms.firstIndex(where: { $0.id == id }) else { return }
+        alarms[index].enabled.toggle()
+        alarmsChanged()
+    }
+
+    public func removeAlarm(_ id: UUID) {
+        alarms.removeAll { $0.id == id }
+        alarmsChanged()
+    }
+
+    private func alarmsChanged() {
+        if let data = try? JSONEncoder().encode(alarms) { defaults.set(data, forKey: Self.alarmsKey) }
+        scheduleAlarms()
+    }
+
+    /// One sleep until the soonest alarm. The continuous clock keeps counting while the Mac sleeps, so
+    /// one that falls due in the night rings on wake.
+    private func scheduleAlarms(now: Date = .now) {
+        alarmTask?.cancel()
+        guard let next = nextAlarm(after: now.addingTimeInterval(-1)) else { return }
+        let delay = max(0, next.at.timeIntervalSince(now))
+        alarmTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay), tolerance: .milliseconds(500)) } catch { return }
+            self?.alarmsRing(at: next.at)
+        }
+    }
+
+    func alarmsRing(at due: Date) {
+        let fired = alarms.filter { $0.enabled && $0.nextFire(after: due.addingTimeInterval(-1)).map { abs($0.timeIntervalSince(due)) < 1 } ?? false }
+        for alarm in fired {
+            if alarm.days.isEmpty, let index = alarms.firstIndex(where: { $0.id == alarm.id }) {
+                alarms[index].enabled = false  // a one-time alarm rings once
+            }
+            ringAlarm(alarm)
+        }
+        alarmsChanged()
+    }
+
+    private func ringAlarm(_ alarm: AlarmEntry) {
+        ringing?.cancel()
+        ringing = Task {
+            for _ in 0..<4 {
+                NSSound(named: "Glass")?.play()
+                try? await Task.sleep(for: .seconds(1.4))
+                if Task.isCancelled { return }
+            }
+        }
+        onActivity?(
+            Activity(
+                feature: .timer, symbol: "alarm.fill", title: alarm.label ?? alarm.timeText, duration: .seconds(8),
+                caption: alarm.label == nil ? nil : alarm.timeText))
     }
 
     // MARK: Stopwatch
@@ -251,4 +340,31 @@ func formatTime(_ seconds: TimeInterval, tenths: Bool = false, roundingUp: Bool 
     if hours > 0 { text = String(format: "%d:%02d:%02d", hours, minutes, secs) }
     if tenths { text += String(format: ".%d", Int((total * 10).rounded(.down)) % 10) }
     return text
+}
+
+/// An alarm: a time of day, on some days of the week or once.
+public struct AlarmEntry: Codable, Identifiable, Equatable, Sendable {
+    public var id = UUID()
+    public var hour: Int
+    public var minute: Int
+    /// Calendar weekdays, 1 for Sunday to 7 for Saturday; empty for a single time, the next one.
+    public var days: Set<Int> = []
+    public var label: String?
+    public var enabled = true
+
+    public var timeText: String { String(format: "%02d:%02d", hour, minute) }
+
+    /// The next time this alarm rings strictly after `date`, or nil.
+    public func nextFire(after date: Date, calendar: Calendar = .current) -> Date? {
+        guard enabled else { return nil }
+        let match = DateComponents(hour: hour, minute: minute, second: 0)
+        var cursor = date
+        // At most a week of days to look through.
+        for _ in 0..<8 {
+            guard let candidate = calendar.nextDate(after: cursor, matching: match, matchingPolicy: .nextTime) else { return nil }
+            if days.isEmpty || days.contains(calendar.component(.weekday, from: candidate)) { return candidate }
+            cursor = candidate
+        }
+        return nil
+    }
 }

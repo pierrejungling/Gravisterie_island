@@ -14,8 +14,25 @@ struct TimerView: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    /// What's typed in the minutes field.
-    @State private var minutes = ""
+    /// The wheels' hours, minutes and seconds, which open on the last length started.
+    @State private var hours: Int
+    @State private var minutes: Int
+    @State private var seconds: Int
+    /// The alarm being set: its time, and the days it repeats on.
+    @State private var alarmHour = 7
+    @State private var alarmMinute = 0
+    @State private var alarmDays: Set<Int> = []
+
+    init(timer: TimerFeature) {
+        self.timer = timer
+        let last = Int(timer.lastDuration)
+        _hours = State(initialValue: min(last / 3600, 23))
+        _minutes = State(initialValue: last / 60 % 60)
+        _seconds = State(initialValue: last % 60)
+        let soon = Calendar.current.dateComponents([.hour, .minute], from: .now.addingTimeInterval(3600))
+        _alarmHour = State(initialValue: soon.hour ?? 7)
+        _alarmMinute = State(initialValue: 0)
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -25,6 +42,7 @@ struct TimerView: View {
                     switch timer.mode {
                     case .countdown: countdownDial(dial)
                     case .stopwatch: stopwatchClock(large: dial.ringed)
+                    case .alarm: alarmClock(large: dial.ringed)
                     case .keepAwake: awakeClock(large: dial.ringed)
                     }
                 }
@@ -36,6 +54,7 @@ struct TimerView: View {
                         case .countdown:
                             if dial.ringed { countdownColumn } else { compactCountdownColumn }
                         case .stopwatch: stopwatchColumn
+                        case .alarm: alarmColumn
                         case .keepAwake: awakeColumn
                         }
                     }
@@ -61,16 +80,18 @@ struct TimerView: View {
     /// awake. A narrow column shortens Keep Awake to Awake.
     private var modeSwitch: some View {
         ViewThatFits(in: .horizontal) {
-            modeSwitch(awake: "Anti-veille")
-            modeSwitch(awake: "Awake")
+            modeSwitch(timer: "Minuteur", watch: "Chronomètre", awake: "Anti-veille")
+            modeSwitch(timer: "Minuteur", watch: "Chrono", awake: "Veille")
+            modeSwitch(timer: "Min.", watch: "Chrono", awake: "Veille")
         }
     }
 
-    private func modeSwitch(awake: String) -> some View {
+    private func modeSwitch(timer title: String, watch: String, awake: String) -> some View {
         HStack(spacing: 2) {
-            modeButton("Minuteur", .countdown, key: "1")
-            modeButton("Chronomètre", .stopwatch, key: "2")
-            modeButton(awake, .keepAwake, key: "3", lit: timer.keepsAwake)
+            modeButton(title, .countdown, key: "1")
+            modeButton(watch, .stopwatch, key: "2")
+            modeButton("Alarme", .alarm, key: "3", lit: timer.alarms.contains { $0.enabled })
+            modeButton(awake, .keepAwake, key: "4", lit: timer.keepsAwake)
         }
         .padding(2)
         .themePlatter(0.08, in: RoundedRectangle(cornerRadius: theme.controls?.radius ?? 9, style: .continuous))
@@ -87,8 +108,8 @@ struct TimerView: View {
         } label: {
             HStack(spacing: 4) {
                 if lit {
-                    let cup = ThemeSymbol("cup.and.saucer.fill").themeFont(.body, size: 10)
-                    if chosen { cup } else { cup.foregroundStyle(.themeAccent) }
+                    let mark = ThemeSymbol(mode == .alarm ? "alarm.fill" : "cup.and.saucer.fill").themeFont(.body, size: 10)
+                    if chosen { mark } else { mark.foregroundStyle(.themeAccent) }
                 }
                 Text(title)
             }
@@ -400,45 +421,27 @@ struct TimerView: View {
         }
     }
 
-    /// Any other length: minutes, then Return. While it has the keyboard, Space pauses or resumes and
-    /// + adds a minute.
+    /// Any length: three wheels for hours, minutes and seconds, then Start (Return).
     private var minutesField: some View {
-        HStack(spacing: 6) {
-            ThemeSymbol("plus")
-                .themeFont(.body, size: 10, weight: .semibold)
-                .foregroundStyle(.themeInk.opacity(0.62))
-            TextField(
-                "Lancer un minuteur de cette durée", text: $minutes,
-                prompt: theme.prompt("Ou saisis des minutes", .caption)
-            )
-            .textFieldStyle(.plain)
-            .themeFont(.body, size: 11.5)
-            .onSubmit {
-                guard let seconds = Self.seconds(fromMinutes: minutes) else { return }
-                timer.start(seconds)
-                minutes = ""
+        let empty = hours == 0 && minutes == 0 && seconds == 0
+        return HStack(spacing: 8) {
+            TimeWheels(hours: $hours, minutes: $minutes, seconds: $seconds)
+            Button {
+                if !empty { timer.start(TimeInterval(hours * 3600 + minutes * 60 + seconds)) }
+            } label: {
+                ThemeSymbol("play.fill").themeFont(.body, size: 12, weight: .bold)
+                    .foregroundStyle(theme.color(.onAccent))
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(theme.color(.accent)))
+                    .contentShape(Circle())
             }
-            .onKeyPress(.space) {
-                guard let countdown = timer.countdown else { return .ignored }
-                countdown.isRunning ? timer.pause() : timer.resume()
-                return .handled
-            }
-            .onKeyPress(characters: CharacterSet(charactersIn: "+")) { _ in
-                guard timer.countdown != nil else { return .ignored }
-                timer.addMinute()
-                return .handled
-            }
-            Text("⏎")
-                .themeFont(.body, size: 11)
-                .foregroundStyle(.themeInk.opacity(0.62))
-                .accessibilityHidden(true)
+            .buttonStyle(.plain)
+            .keyboardShortcut(.defaultAction)
+            .disabled(empty)
+            .opacity(empty ? 0.4 : 1)
+            .accessibilityLabel("Lancer le minuteur")
+            .help("Lance un minuteur de cette durée (Return). ⌘⌫ annule, ⌘1 à ⌘4 changent de mode, ⌘Z rétablit un minuteur remplacé.")
         }
-        .padding(.horizontal, 9)
-        .frame(height: 26)
-        .themePlatter(0.06, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .help(
-            "Minutes, then Return. While typing here, Space pauses, + adds a minute, ⌘⌫ cancels, ⌘1 to ⌘3 "
-                + "switch modes, and ⌘Z brings back a timer you swapped.")
     }
 
     /// ⌘Z brings back the countdown a preset replaced, while the notch has the keyboard.
@@ -464,6 +467,103 @@ struct TimerView: View {
         .foregroundStyle(.themeInk.opacity(0.62))
         .lineLimit(1)
         .minimumScaleFactor(0.8)
+    }
+
+    // MARK: Alarm
+
+    /// Where the dial is: when the next alarm rings, and in how long.
+    private func alarmClock(large: Bool) -> some View {
+        VStack(spacing: 6) {
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                if let next = timer.nextAlarm(after: context.date) {
+                    Text(next.alarm.timeText)
+                        .themeFont(.numbers, size: large ? 40 : 30, weight: .semibold, design: .rounded)
+                        .contentTransition(.numericText())
+                    Text("sonne dans \(Self.until(next.at, from: context.date))")
+                        .themeFont(.body, size: 11).foregroundStyle(.themeInk.opacity(0.62))
+                } else {
+                    ThemeSymbol("alarm").themeFont(.body, size: large ? 30 : 22).foregroundStyle(.themeInk.opacity(0.35))
+                    Text("Aucune alarme").themeFont(.body, size: 11).foregroundStyle(.themeInk.opacity(0.62))
+                }
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The wheels for a new alarm, the days it repeats on, and every alarm below.
+    private var alarmColumn: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                TimeWheels(hours: $alarmHour, minutes: $alarmMinute)
+                primary("Ajouter", symbol: "plus") {
+                    timer.addAlarm(hour: alarmHour, minute: alarmMinute, days: alarmDays)
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+            dayChips
+            if !timer.alarms.isEmpty { alarmList }
+        }
+    }
+
+    /// Lundi to dimanche, in the order the week starts on; none lit rings once.
+    private var dayChips: some View {
+        let first = Calendar.current.firstWeekday
+        let order = (0..<7).map { (first - 1 + $0) % 7 + 1 }
+        let symbols = Calendar.current.veryShortStandaloneWeekdaySymbols
+        return HStack(spacing: 3) {
+            ForEach(order, id: \.self) { day in
+                let on = alarmDays.contains(day)
+                let ink: Color = on ? theme.color(.onAccent) : theme.color(.ink).opacity(0.6)
+                let back: Color = on ? theme.color(.accent) : theme.color(.ink).opacity(0.1)
+                Button {
+                    if on { alarmDays.remove(day) } else { alarmDays.insert(day) }
+                } label: {
+                    Text(symbols[day - 1].uppercased())
+                        .themeFont(.body, size: 10, weight: .bold)
+                        .frame(width: 20, height: 20)
+                        .foregroundStyle(ink)
+                        .background(Circle().fill(back))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Calendar.current.weekdaySymbols[day - 1])
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .help("Les jours de répétition ; aucun jour : une seule fois")
+    }
+
+    private var alarmList: some View {
+        ScrollView {
+            LazyVStack(spacing: 4) {
+                ForEach(timer.alarms) { alarm in
+                    AlarmRow(
+                        alarm: alarm, days: Self.days(alarm.days), toggle: { timer.toggleAlarm(alarm.id) },
+                        remove: { timer.removeAlarm(alarm.id) })
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .fadingEdges()
+    }
+
+    /// "Une fois", "Tous les jours", or the days named.
+    static func days(_ days: Set<Int>) -> String {
+        if days.isEmpty { return "Une fois" }
+        if days.count == 7 { return "Tous les jours" }
+        if days == [2, 3, 4, 5, 6] { return "En semaine" }
+        if days == [1, 7] { return "Week-end" }
+        let calendar = Calendar.current
+        let order = (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 }
+        return order.filter(days.contains).map { calendar.shortStandaloneWeekdaySymbols[$0 - 1] }.joined(separator: " ")
+    }
+
+    /// "2 h 30 min" or "12 min", until `date`.
+    static func until(_ date: Date, from now: Date) -> String {
+        let minutes = max(1, Int((date.timeIntervalSince(now) / 60).rounded(.up)))
+        return minutes >= 60 ? "\(minutes / 60) h \(minutes % 60 > 0 ? "\(minutes % 60) min" : "")" : "\(minutes) min"
     }
 
     // MARK: Stopwatch
@@ -818,5 +918,35 @@ private struct Ticks: Shape {
                 path.addLine(to: CGPoint(x: rect.midX + outer * x, y: rect.midY + outer * y))
             }
         }
+    }
+}
+
+/// One alarm in the list: its time and days, a switch, and a way to delete it.
+private struct AlarmRow: View {
+    let alarm: AlarmEntry
+    let days: String
+    let toggle: () -> Void
+    let remove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(alarm.timeText)
+                .themeFont(.numbers, size: 15, weight: .semibold, design: .rounded)
+                .monospacedDigit()
+                .opacity(alarm.enabled ? 1 : 0.45)
+            Text(days).themeFont(.body, size: 10.5).foregroundStyle(.themeInk.opacity(0.55)).lineLimit(1)
+            Spacer(minLength: 0)
+            Toggle("", isOn: Binding(get: { alarm.enabled }, set: { _ in toggle() }))
+                .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+            Button(action: remove) {
+                ThemeSymbol("xmark").themeFont(.body, size: 9.5, weight: .bold)
+                    .foregroundStyle(.themeInk.opacity(0.5))
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Supprimer l'alarme de \(alarm.timeText)")
+        }
+        .accessibilityElement(children: .combine)
     }
 }

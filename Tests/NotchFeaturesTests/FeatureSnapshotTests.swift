@@ -256,6 +256,15 @@ struct FeatureSnapshotTests {
             prompter.view, name: "bento-prompter-reading", size: size, settles: true, theme: Themes.theme("bento"))
     }
 
+    @Test func timerWheelsAndAlarms() throws {
+        let timer = TimerFeature(defaults: UserDefaults(suiteName: "timer-snap-\(UUID().uuidString)")!)
+        try render(timer.view, name: "timer-wheels", settles: true)
+        timer.addAlarm(hour: 7, minute: 30, days: [2, 3, 4, 5, 6])
+        timer.addAlarm(hour: 22, minute: 15)
+        timer.mode = .alarm
+        try render(timer.view, name: "timer-alarm", settles: true)
+    }
+
     @Test func sensorsWithLiveReadings() async throws {
         let sensors = SensorsFeature()
         sensors.phase = .foreground
