@@ -188,9 +188,14 @@ struct NotchMetrics: Equatable {
         return WingLayout.make(activities, room: (screen.width - notch.width) / 2, compact: floating)
     }
 
+    /// Whether the activities live in the menu bar instead of beside the island (a test, switched
+    /// with the `menuBarActivities` default).
+    var inMenuBar: Bool { floating && UserDefaults.standard.bool(forKey: "menuBarActivities") }
+
     /// The activities a notch's wings show in `state`, while it rests or announces one.
     func wingActivities(in state: NotchState) -> [Activity] {
-        switch state.presentation {
+        if inMenuBar { return [] }
+        return switch state.presentation {
         case .transient(let activity): [activity]
         default: state.restingActivities
         }

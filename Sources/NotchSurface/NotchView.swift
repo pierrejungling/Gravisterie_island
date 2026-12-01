@@ -178,7 +178,7 @@ struct NotchView: View {
     @ViewBuilder private func restingContent(_ resting: Activity) -> some View {
         let row = metrics.row(for: engine.state)
         if metrics.notch != nil {
-            wings(engine.state.restingActivities)
+            wings(metrics.wingActivities(in: engine.state))
         } else if row.shown.count > 1 {
             LiveRow(
                 activities: row.shown, hidden: row.hidden,

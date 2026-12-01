@@ -20,6 +20,7 @@ final class NotchController {
     private var scrollMonitor: Any?
     private var clickAwayMonitors: [Any] = []
     private var keyObservers: [NSObjectProtocol] = []
+    private var menuBarActivities: MenuBarActivities?
 
     /// `standIn` is the notch to draw when the display has none; without one, it gets the pill.
     init(screen: NSScreen, content: NotchContent, preferences: NotchPreferences, standIn: CGSize?) {
@@ -31,6 +32,7 @@ final class NotchController {
         panel.contentView = NotchHostingView(rootView: view)
         panel.onCancel = { [weak self] in self?.engine.send(.dismiss) }
         engine.onPresentationChange = { [weak self] old, new in self?.render(from: old, to: new) }
+        if metrics.inMenuBar { menuBarActivities = MenuBarActivities(engine: engine) }
         engine.pointerCheck = { [weak self] in
             PointerCheck(
                 isInside: self?.notchFrame().contains(NSEvent.mouseLocation) ?? false,

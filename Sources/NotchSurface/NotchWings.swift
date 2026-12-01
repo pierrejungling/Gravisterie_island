@@ -152,17 +152,7 @@ struct NotchWings: View {
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder private func mark(_ activity: Activity) -> some View {
-        if NotchMetrics.isMusic(activity) {
-            MusicPill(activity: activity).bars
-        } else if NotchMetrics.isPrint(activity) {
-            PrinterPill(activity: activity).markedRing
-        } else if NotchMetrics.isAgent(activity) {
-            ClaudePill(activity: activity).liveMark
-        } else {
-            glyph(activity)
-        }
-    }
+    private func mark(_ activity: Activity) -> some View { ActivityMark(activity: activity) }
 
     @ViewBuilder private var wideBody: some View {
         let several = layout.items.count > 1
@@ -293,4 +283,25 @@ struct NotchWings: View {
 extension WingLayout {
     /// The wings' two sides together, past the camera housing.
     var span: CGFloat { left + right }
+}
+
+/// One activity as a single small mark: the print's ring with the maker's mark in it, the music's
+/// bars, the agent's spark. Used beside the camera and in the menu bar.
+struct ActivityMark: View {
+    let activity: Activity
+
+    var body: some View {
+        if NotchMetrics.isMusic(activity) {
+            MusicPill(activity: activity).bars
+        } else if NotchMetrics.isPrint(activity) {
+            PrinterPill(activity: activity).markedRing
+        } else if NotchMetrics.isAgent(activity) {
+            ClaudePill(activity: activity).liveMark
+        } else if let artwork = activity.artwork.flatMap(NSImage.init(data:)) {
+            Image(nsImage: artwork).resizable().aspectRatio(contentMode: .fill)
+                .frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        } else {
+            ThemeSymbol(activity.symbol).themeFont(.body, size: 12, weight: .semibold)
+        }
+    }
 }
