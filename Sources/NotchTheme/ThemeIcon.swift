@@ -80,9 +80,12 @@ public struct ThemeIcon: View {
     /// at 0.8 their ink matches a 24-unit set's.
     static let symbolScale: CGFloat = 0.8
 
-    /// The Apple logo draws smaller than its neighbors at the same point size.
+    /// The Apple logo and the thermometer, which is tall and thin, draw smaller than their neighbors
+    /// at the same point size.
     static func boost(_ role: IconRole) -> CGFloat {
-        if case .feature(.respire) = role { 1.15 } else { 1 }
+        if case .feature(.respire) = role { return 1.15 }
+        if case .feature(.sensors) = role { return 1.2 }
+        return 1
     }
 
     /// What a set's set.json says about drawing it.
@@ -112,6 +115,7 @@ public struct ThemeIcon: View {
     @MainActor static func symbol(_ role: IconRole, in set: String) -> String? {
         // Respire drives the lit Apple logo, so every set shows it as that logo.
         if case .feature(.respire) = role { return "apple.logo" }
+        if case .feature(.sensors) = role { return "thermometer.medium" }
         // The printer wears its maker's mark in every set.
         if case .feature(.printer) = role { return nil }
         guard drawsSymbols(set) else { return nil }

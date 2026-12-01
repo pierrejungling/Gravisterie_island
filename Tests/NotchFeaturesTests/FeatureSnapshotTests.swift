@@ -256,6 +256,16 @@ struct FeatureSnapshotTests {
             prompter.view, name: "bento-prompter-reading", size: size, settles: true, theme: Themes.theme("bento"))
     }
 
+    @Test func sensorsWithLiveReadings() async throws {
+        let sensors = SensorsFeature()
+        sensors.phase = .foreground
+        try await Task.sleep(for: .seconds(7))
+        #expect(sensors.history.count >= 2, "it reads while its tab is on screen")
+        try render(sensors.view, name: "sensors", settles: true)
+        try render(sensors.view, name: "sensors-wide", size: CGSize(width: 640, height: 240), settles: true)
+        sensors.phase = .stopped
+    }
+
     /// Without a size, at the default size and again at the smallest, where every tab is tightest.
     /// `settles` draws it once what rises into place on appearing has (without animation, so at once).
     /// `AUDIT_THEME=paper` draws every tab in that theme instead of Black, to check a theme's look.

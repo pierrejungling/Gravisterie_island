@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let prompter = PrompterFeature()
     private let respire = RespireFeature()
     private let printer = PrinterFeature()
+    private let sensors = SensorsFeature()
     private let home = HomeFeature()
     private lazy var features = FeatureHost(featureList)
     // System live activities, which belong to no tab.
@@ -84,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #else
             [
                 home, media, shelf, clipboard, calendar, tasks, notes, shortcuts, timer, network, mirror, prompter,
-                usage, agents, respire, printer,
+                usage, agents, respire, printer, sensors,
             ]
         #endif
     }
@@ -128,6 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .mirror: return AnyView(mirror.view)
         case .respire: return AnyView(respire.view)
         case .printer: return AnyView(printer.view)
+        case .sensors: return AnyView(sensors.view)
         case .prompter: return AnyView(prompter.view)
         case .usage:
             #if APP_STORE
@@ -172,7 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .network: return section(network.settingsView)
         case .prompter: return section(prompter.settingsView)
         case .printer: return section(printer.settingsView)
-        case .home, .timer, .mirror, .respire: return nil
+        case .home, .timer, .mirror, .respire, .sensors: return nil
         case .usage:
             #if APP_STORE
                 return nil

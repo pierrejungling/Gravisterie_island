@@ -4,7 +4,7 @@ import Foundation
 /// A feature that can own the expanded notch.
 public enum FeatureID: String, CaseIterable, Hashable, Sendable {
     case home, media, sound, shelf, clipboard, calendar, tasks, notes, shortcuts, timer, network, mirror, prompter,
-        usage, agents, respire, printer
+        usage, agents, respire, printer, sensors
 
     /// What the Home tab glances at: they run in full while it's open, as if their own tab were.
     public static let onHome: Set<FeatureID> = [.media, .calendar, .tasks, .usage]
@@ -31,6 +31,7 @@ public enum FeatureID: String, CaseIterable, Hashable, Sendable {
         case .agents: "apple.terminal"
         case .respire: "apple.logo"
         case .printer: "printer.fill"
+        case .sensors: "thermometer.medium"
         }
     }
 
@@ -59,6 +60,7 @@ public enum FeatureID: String, CaseIterable, Hashable, Sendable {
         case .agents: "Agents"
         case .respire: "Respire"
         case .printer: "Imprimante"
+        case .sensors: "Capteurs"
         }
     }
 }
