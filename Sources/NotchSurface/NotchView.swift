@@ -720,7 +720,10 @@ struct NotchView: View {
     /// the title, which VoiceOver still reads.
     private func live(_ activity: Activity, ongoing: Bool = false) -> some View {
         Group {
-            if ongoing, metrics.notch != nil {
+            if metrics.notch == nil, NotchMetrics.isMusic(activity) {
+                MusicPill(activity: activity)
+                    .frame(height: metrics.housing.height)
+            } else if ongoing, metrics.notch != nil {
                 HStack(spacing: 0) {
                     // Nothing under the camera housing, where it couldn't be seen.
                     Color.clear.frame(width: metrics.housing.width)

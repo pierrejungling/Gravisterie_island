@@ -17,6 +17,12 @@ struct NotchMetrics: Equatable {
     static let flare: CGFloat = 6  // the outline's flared top corners, which meet the screen edge
     static let pill = CGSize(width: 80, height: 24)  // resting shape on a notchless display
     static let pillLevelWidth: CGFloat = 180  // the pill grown around a level, such as the volume
+    static let pillMusicWidth: CGFloat = 100  // cover and bars, as Apple's Dynamic Island shows music
+
+    /// Whether `activity` is what's playing, which a floating pill shows as Apple does.
+    static func isMusic(_ activity: Activity) -> Bool {
+        activity.feature == .media && ["music.note", "pause.fill"].contains(activity.symbol)
+    }
     static let pillMaxWidth: CGFloat = 400  // the most the pill grows around a live activity
     static let pillInset: CGFloat = 3  // gap above the floating pill
     static let hoverGrowth = CGSize(width: 12, height: 4)  // hover feedback
@@ -105,7 +111,9 @@ struct NotchMetrics: Equatable {
             // as wide as the notch, wider for a long title, up to a ceiling.
             CGSize(
                 width: notch == nil
-                    ? min(max(housing.width, Self.rowWidth(for: activity)), Self.pillMaxWidth)
+                    ? Self.isMusic(activity)
+                        ? Self.pillMusicWidth
+                        : min(max(housing.width, Self.rowWidth(for: activity)), Self.pillMaxWidth)
                     : min(
                         max(housing.width + Self.hoverGrowth.width, Self.rowWidth(for: activity)),
                         housing.width + Self.activityWing * 2),
@@ -123,7 +131,8 @@ struct NotchMetrics: Equatable {
         let growth = state.presentation == .hoverArmed ? Self.hoverGrowth : .zero
         let width =
             notch == nil
-            ? min(max(housing.width, Self.rowWidth(for: resting)), Self.pillMaxWidth)
+            ? Self.isMusic(resting)
+                ? Self.pillMusicWidth : min(max(housing.width, Self.rowWidth(for: resting)), Self.pillMaxWidth)
             : housing.width + Self.tab(for: resting)
         return CGSize(width: width + growth.width, height: housing.height + growth.height)
     }

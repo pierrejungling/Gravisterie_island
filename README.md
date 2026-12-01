@@ -10,6 +10,7 @@ Basé sur [ILoveNotch](https://github.com/niyamvora/ILoveNotch) 2.0.0 de Niyam V
 - Pastille toute petite au repos sur un écran sans encoche, noire comme une encoche, de jour comme de nuit.
 - Interface principale et saisie en français (« Déjeuner demain 13h pendant 1h »). Usage IA, Agents, Prompteur, Miroir et partage Android restent surtout en anglais.
 - Choix du calendrier et de la liste de rappels à la création. Les sections de l'app Rappels ne sont pas accessibles (EventKit ne les expose pas).
+- Musique façon Dynamic Island d'Apple : pochette à gauche, barres animées à droite, tant que la lecture dure.
 - Activité du débit réseau désactivée par défaut dans la pastille.
 - Module **Respire**, avec un aperçu en direct du niveau du logo : pilote le logo Apple lumineux ([Respire](https://github.com/pierrejungling/Respire)). Il s'appuie sur une API privée d'Apple (CoreBrightness) qu'une mise à jour de macOS peut casser. Tant que l'app Respire tourne, le module lui laisse le logo.
 
