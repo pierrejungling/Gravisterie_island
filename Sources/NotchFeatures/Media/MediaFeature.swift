@@ -57,6 +57,9 @@ public final class MediaFeature: NotchFeature {
     }
     /// Why the last command to a picked session didn't happen.
     public private(set) var sessionNotice: String?
+    /// Thumbnails fetched for videos macOS gave no cover for, by title; empty once nothing was found.
+    private var videoCovers: [String: String] = [:]
+    @ObservationIgnored private var coverRequests: Set<String> = []
     private var selectedArtwork: NSImage?
     private var selectedAccent: RGB?
     @ObservationIgnored private var selectedCover = ""
@@ -518,7 +521,11 @@ public final class MediaFeature: NotchFeature {
 
     /// What the player draws: the picked session, else what the system is playing.
     public var shown: NowPlaying? { selected?.nowPlaying ?? nowPlaying }
-    public var shownArtwork: NSImage? { selected == nil ? artwork : selectedArtwork }
+    public var shownArtwork: NSImage? {
+        guard selected == nil else { return selectedArtwork }
+        return artwork
+            ?? nowPlaying.flatMap { videoCovers[$0.title] }.flatMap { Data(base64Encoded: $0) }.flatMap(NSImage.init(data:))
+    }
     public var shownAccent: RGB? { selected == nil ? accent : selectedAccent }
     public var shownLyrics: String? { selected == nil ? lyrics : nil }
 
@@ -568,7 +575,26 @@ public final class MediaFeature: NotchFeature {
     /// The active session is the one the adapter reports, since its commands go there: same app and
     /// same title. The helper's own answer isn't reliable.
     private func marked(_ read: [MediaSession]) -> [MediaSession] {
-        MediaSession.marking(read, active: source == .adapter ? nowPlaying : nil)
+        MediaSession.marking(read, active: source == .adapter ? nowPlaying : nil).map { session in
+            var session = session
+            if session.artwork.isEmpty { session.artwork = cover(for: session) }
+            return session
+        }
+    }
+
+    /// The thumbnail already fetched for a browser's video, asking for it once per title.
+    private func cover(for session: MediaSession) -> String {
+        if let known = videoCovers[session.title] { return known }
+        guard let browser = BrowserPlayer(rawValue: session.app), coverRequests.insert(session.title).inserted else {
+            return ""
+        }
+        let title = session.title
+        Task { [weak self] in
+            let data = await VideoCover.fetch(title: title, in: browser)
+            // ponytail: a handful of titles per session; forgotten at the next launch.
+            self?.videoCovers[title] = data?.base64EncodedString() ?? ""
+        }
+        return ""
     }
 
     func open(_ session: MediaSession) {

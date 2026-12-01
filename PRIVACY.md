@@ -142,3 +142,7 @@ Local Network** turns this feature off and nothing else.
 
 A change that weakens any of these points must say so in its pull request and
 update this file.
+
+## Gravisterie Island: video thumbnails
+
+When macOS gives no cover for a video playing in Safari or Chrome and the Media tab is open, the app reads the browser's tab titles and addresses through AppleScript (macOS asks first). For a YouTube video only, it then downloads the thumbnail from i.ytimg.com, with no cookies. Addresses are not stored or sent anywhere else.

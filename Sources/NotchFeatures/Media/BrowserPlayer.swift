@@ -152,7 +152,7 @@ public enum BrowserPlayer: String, Sendable {
         return result.text.hasPrefix("ok") ? .done : .notFound
     }
 
-    private static func run(_ source: String) async -> (ok: Bool, text: String) {
+    static func run(_ source: String) async -> (ok: Bool, text: String) {
         await Task.detached(priority: .userInitiated) { () -> (ok: Bool, text: String) in
             let process = Process()
             process.executableURL = URL(filePath: "/usr/bin/osascript")

@@ -58,6 +58,23 @@ struct MediaSessionsTests {
         #expect([safari, music].sorted(by: MediaSession.chipOrder) == [music, safari])
     }
 
+    @Test func onlyARealYouTubeAddressGivesAThumbnail() {
+        #expect(VideoCover.youTubeID(in: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=12") == "dQw4w9WgXcQ")
+        #expect(VideoCover.youTubeID(in: "https://youtu.be/dQw4w9WgXcQ") == "dQw4w9WgXcQ")
+        #expect(VideoCover.youTubeID(in: "https://www.youtube.com/shorts/dQw4w9WgXcQ") == "dQw4w9WgXcQ")
+        for bad in [
+            "https://evil.example/watch?v=dQw4w9WgXcQ", "https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ",
+            "http://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://www.youtube.com/watch?v=../../x",
+            "https://www.youtube.com/watch?v=short", "https://www.youtube.com/",
+        ] {
+            #expect(VideoCover.youTubeID(in: bad) == nil, "\(bad)")
+        }
+        let listing = "https://example.org/\tMy video\nhttps://youtu.be/dQw4w9WgXcQ\t(3) My video - YouTube\n"
+        #expect(VideoCover.video(in: listing, title: "My video") == "dQw4w9WgXcQ")
+        #expect(VideoCover.video(in: listing, title: "") == nil)
+        #expect(!VideoCover.listScript(.safari).contains("& tab &"))
+    }
+
     @Test func theListReadsTheHelpersJSONPlayingFirst() throws {
         let json = #"[{"id":"b","app":"b","name":"B","title":"two","artist":"","playing":false,"active":true,"artwork":""},{"id":"a","app":"a","name":"A","title":"one","artist":"x","playing":true,"active":false,"artwork":""}]"#
         let sessions = try #require(SessionsHelper.parse(Data(json.utf8)))
