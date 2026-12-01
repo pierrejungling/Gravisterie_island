@@ -242,6 +242,7 @@ struct NotchView: View {
             if let pattern = theme.surface.pattern, pattern.kind == .topo {
                 topo(pattern, outline, open: open, frosted: glass)
             }
+            pillRim(outline, open: open)
             if open, !glass, let glow = theme.surface.glow { glowing(outline, glow).transition(.opacity) }
             // Over glass, the camera housing stays black, or a theme's band runs the whole width at
             // its height.
@@ -269,6 +270,15 @@ struct NotchView: View {
                 .clipShape(outline)
                 .transition(.opacity)
         }
+    }
+
+    /// A closed floating pill's light gray edge, as the Dynamic Island has, so it stands off dark
+    /// windows. Always in the tree, so it follows the shape as it grows and shrinks. Twice the width
+    /// wanted: the half outside the outline is clipped away.
+    private func pillRim(_ outline: NotchShape, open: Bool) -> some View {
+        outline.stroke(Color.white.opacity(0.2), lineWidth: 2)
+            .opacity(!open && metrics.notch == nil && keepsFrost ? 1 : 0)
+            .allowsHitTesting(false)
     }
 
     /// Light in the glow's colors along the inside of the edge, around the notch, and a rim of the same
