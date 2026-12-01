@@ -92,6 +92,15 @@ struct PrinterCameraTests {
         }
     }
 
+    @Test func thePrintersOwnAddressStandsInForTheCamera() {
+        var status = PrinterStatus()
+        status.apply(Data(#"{"print":{"ipcam":{"rtsp_url":"disable"},"net":{"info":[{"ip":0},{"ip":335653056}]}}}"#.utf8))
+        #expect(status.localIP == "192.168.1.20")
+        #expect(status.camera?.absoluteString == "rtsps://192.168.1.20:322/streaming/live/1")
+        status.apply(Data(#"{"print":{"ipcam":{"rtsp_url":"rtsps://192.168.1.21:322/streaming/live/1"}}}"#.utf8))
+        #expect(status.camera?.host() == "192.168.1.21")
+    }
+
     @Test func repliesAndFramesShareTheStream() throws {
         var buffer = Data(
             "RTSP/1.0 401 Unauthorized\r\nWWW-Authenticate: Digest realm=\"r\", nonce=\"n\"\r\nWWW-Authenticate: Basic realm=\"r\"\r\n\r\n"

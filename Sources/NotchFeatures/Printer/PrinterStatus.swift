@@ -57,6 +57,15 @@ struct PrinterStatus: Equatable {
     var feeding: Set<Int> = []
     /// Where the camera streams on the local network; "disable" while its live view is off.
     var cameraAddress: String?
+    /// The printer's address on its network, as it reports it.
+    var localIP: String?
+
+    /// Where to ask for the camera: the address the printer gives, else the usual one at its own
+    /// IP, since some firmware names none, or still says "disable" after the live view is turned on.
+    var camera: URL? {
+        cameraAddress.flatMap(RTSP.localCamera)
+            ?? localIP.flatMap { RTSP.localCamera("rtsps://\($0):322/streaming/live/1") }
+    }
     /// A machine that sent its temperatures in the newer shape: the older keys are then ignored.
     private var packedNozzles = false
     private var packedBed = false
@@ -123,6 +132,12 @@ struct PrinterStatus: Equatable {
         }
 
         if let address = path("ipcam", "rtsp_url") as? String { cameraAddress = address }
+        if let networks = path("net", "info") as? [[String: Any]] {
+            // One number per network, the first part of the address in its lowest byte.
+            if let ip = networks.compactMap({ int($0["ip"]) }).first(where: { $0 != 0 }) {
+                localIP = [0, 8, 16, 24].map { String(ip >> $0 & 0xFF) }.joined(separator: ".")
+            }
+        }
         if let extruders = path("device", "extruder", "info") as? [[String: Any]] {
             // "snow" names the slot loaded in a nozzle: the unit above, the slot in the low byte.
             let loaded = extruders.compactMap { int($0["snow"]) }.filter { $0 >> 8 < 128 }

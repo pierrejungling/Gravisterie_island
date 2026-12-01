@@ -168,9 +168,17 @@ public final class PrinterFeature: NotchFeature {
 
     /// The camera runs only while its picture is on screen.
     private func updateCamera() {
-        guard phase == .foreground, showsCamera, let device, let code = device.accessCode,
-            let url = status.cameraAddress.flatMap(RTSP.localCamera)
-        else { return camera.stop() }
+        guard phase == .foreground, showsCamera else { return camera.stop() }
+        guard let device, let code = device.accessCode, let url = status.camera else {
+            // What's missing, never the values.
+            Log.features.notice(
+                "Camera waiting: code \(self.device?.accessCode != nil, privacy: .public), address \(self.status.cameraAddress.map { $0 == "disable" ? "disable" : "given" } ?? "none", privacy: .public), ip \(self.status.localIP != nil, privacy: .public)"
+            )
+            return camera.stop()
+        }
+        Log.features.notice(
+            "Camera starting, address from \(self.status.cameraAddress.flatMap(RTSP.localCamera) != nil ? "report" : "ip", privacy: .public)"
+        )
         camera.start(url: url, code: code, serial: device.id)
     }
 
@@ -231,7 +239,7 @@ public final class PrinterFeature: NotchFeature {
         let old = status
         status = next
         if let news = next.announcement(since: old.stage) { onActivity?(news) }
-        if next.cameraAddress != old.cameraAddress { updateCamera() }
+        if next.camera != old.camera { updateCamera() }
         // A new job has a new picture; the cloud may take a moment to have it.
         if !next.file.isEmpty, next.file != coverFile { fetchCover(for: next.file) }
         updateOngoing()

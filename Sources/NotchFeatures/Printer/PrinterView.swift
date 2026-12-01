@@ -163,8 +163,7 @@ struct PrinterView: View {
     }
 
     @ViewBuilder private var cameraContent: some View {
-        let address = printer.status.cameraAddress
-        if let address, RTSP.localCamera(address) != nil {
+        if printer.status.camera != nil {
             ZStack {
                 CameraPicture(layer: printer.camera.layer)
                     .opacity(printer.camera.state == .playing ? 1 : 0)
@@ -183,7 +182,7 @@ struct PrinterView: View {
             }
         } else {
             note(
-                address == nil
+                printer.status.cameraAddress == nil
                     ? "L'imprimante n'a pas encore donné l'adresse de sa caméra."
                     : "Active « LAN Only Liveview » sur l'écran de l'imprimante, dans les réglages réseau."
             ) { EmptyView() }
