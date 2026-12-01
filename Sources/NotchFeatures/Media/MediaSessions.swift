@@ -43,9 +43,11 @@ public struct MediaSession: Decodable, Identifiable, Hashable, Sendable {
     }
 
     var control: Control {
+        // A browser is worked in its own tab even when it's the system's player: macOS may send the
+        // command to another app, and the tab is exact.
+        if let browser = BrowserPlayer(rawValue: app) { return .browser(browser) }
         if active { return .system }
         if let player = ScriptedPlayer(bundleID: app) { return .script(player) }
-        if let browser = BrowserPlayer(rawValue: app) { return .browser(browser) }
         return .openOnly
     }
 

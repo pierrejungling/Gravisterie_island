@@ -11,7 +11,10 @@ struct MediaSessionsTests {
     }
 
     @Test func onlyTheActiveSessionAndScriptablePlayersAreWorkedFromHere() {
-        #expect(session("com.apple.WebKit.GPU", app: "com.apple.Safari", playing: true, active: true).control == .system)
+        #expect(
+            session("com.apple.WebKit.GPU", app: "com.apple.Safari", playing: true, active: true).control
+                == .browser(.safari))
+        #expect(session("com.apple.Music", playing: true, active: true).control == .system)
         #expect(session("com.apple.Music", playing: false, active: false).control == .script(.music))
         #expect(
             session("com.apple.WebKit.GPU", app: "com.apple.Safari", playing: false, active: false).control
@@ -39,6 +42,8 @@ struct MediaSessionsTests {
             #expect(!script.contains("\"") && !script.contains("\\"), "safe inside an AppleScript string")
         }
         #expect(!BrowserPlayer.probe.contains("\""))
+        // `tab` inside a browser's tell block is a tab object: it must never be used as a separator.
+        #expect(!BrowserPlayer.safari.listScript.contains("& tab &"))
         #expect(BrowserPlayer.outcome(ofError: "execution error: -1743") == .denied)
         #expect(BrowserPlayer.outcome(ofError: "You must enable 'Allow JavaScript from Apple Events'") == .scriptsOff)
     }

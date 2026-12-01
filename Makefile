@@ -42,6 +42,8 @@ run: build ## Build and relaunch the app
 install: ## Build a Release app into /Applications and (re)launch it
 	$(MAKE) build CONFIGURATION=Release
 	@pkill -x 'Gravisterie Island' || true
+	@# The now-playing helper outlives a killed app: stop any left over.
+	@pkill -f 'Gravisterie Island.app/Contents/Resources/mediaremote-adapter.pl' || true
 	@for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -x 'Gravisterie Island' >/dev/null || break; sleep 0.3; done
 	rm -rf '/Applications/Gravisterie Island.app'
 	ditto '$(DERIVED_DATA)/Build/Products/Release/Gravisterie Island.app' '/Applications/Gravisterie Island.app'

@@ -184,8 +184,14 @@ public final class MediaFeature: NotchFeature {
 
     // MARK: Controls
 
+    /// The session a command has to be walked to: the picked one, or a browser playing as the
+    /// system's own.
+    private var target: MediaSession? {
+        selected ?? sessions.first { $0.active && BrowserPlayer(rawValue: $0.app) != nil }
+    }
+
     public func send(_ command: MediaCommand) {
-        if let selected { return work(selected, command) }
+        if let target { return work(target, command) }
         sendToSystem(command)
     }
 
@@ -209,9 +215,9 @@ public final class MediaFeature: NotchFeature {
 
     /// Jumps to a point in the track. The stream, or the player's state read back, reports the new position.
     public func seek(to seconds: TimeInterval) {
-        if let selected {
+        if let target {
             return act(
-                on: selected, system: { $0.seekSystem(to: seconds) }, script: { $0.seek(to: seconds) }
+                on: target, system: { $0.seekSystem(to: seconds) }, script: { $0.seek(to: seconds) }
             ) { .seek(seconds) }
         }
         seekSystem(to: seconds)
@@ -583,7 +589,11 @@ public final class MediaFeature: NotchFeature {
                     sessionNotice = "Autorise Gravisterie Island à contrôler \(player.name) dans Confidentialité et sécurité › Automatisation."
                 }
             case .browser(let browser):
-                sessionNotice = Self.notice(for: await browser.perform(action(), title: now.title), in: browser)
+                let outcome = await browser.perform(action(), title: now.title)
+                // When the tab can't be reached and the system calls this one its player, its own
+                // command is still worth a try.
+                if outcome != .done, now.active { system(self) }
+                sessionNotice = Self.notice(for: outcome, in: browser)
             case .openOnly:
                 sessionNotice = "\(now.name) ne peut pas être commandée d'ici. Clique sur la pochette pour l'ouvrir."
             }

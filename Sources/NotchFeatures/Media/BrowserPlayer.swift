@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import Foundation
+import NotchCore
 
 /// A video or a song in a browser tab that macOS won't send commands to, worked by running a few
 /// lines of JavaScript in that tab through AppleScript. The browser refuses until its user allows
@@ -68,17 +69,24 @@ public enum BrowserPlayer: String, Sendable {
 
     /// One line per tab that has media: window, tab, title, separated by tabulations.
     var listScript: String {
+        // Inside a browser's `tell`, the word `tab` means one of its tabs, not the tab character, so
+        // the separator is spelled as a character code.
         """
+        set sep to (character id 9)
         with timeout of 4 seconds
         tell application id "\(rawValue)"
             set found to ""
             set refusal to ""
             repeat with w from 1 to count of windows
-                repeat with t from 1 to count of tabs of window w
+                set n to 0
+                try
+                    set n to count of tabs of window w
+                end try
+                repeat with t from 1 to n
                     try
                         set r to \(evaluate(Self.probe))
                         if r is not missing value and r is not "" then
-                            set found to found & w & tab & t & tab & r & linefeed
+                            set found to found & (w as text) & sep & (t as text) & sep & r & linefeed
                         end if
                     on error message
                         if message contains "JavaScript" then set refusal to message
@@ -127,10 +135,20 @@ public enum BrowserPlayer: String, Sendable {
     /// Runs off the main thread: a browser with many tabs takes a moment to answer.
     func perform(_ action: Action, title: String) async -> Outcome {
         let listing = await Self.run(listScript)
-        guard listing.ok else { return Self.outcome(ofError: listing.text) }
-        guard let found = Self.match(listing.text, title: title) else { return .notFound }
+        guard listing.ok else {
+            Log.features.error("\(name, privacy: .public) tabs: \(listing.text, privacy: .public)")
+            return Self.outcome(ofError: listing.text)
+        }
+        guard let found = Self.match(listing.text, title: title) else {
+            let tabs = listing.text.split(whereSeparator: \.isNewline).count
+            Log.features.error("\(name, privacy: .public): no match among \(tabs, privacy: .public) tabs with media")
+            return .notFound
+        }
         let result = await Self.run(actScript(window: found.window, tab: found.tab, action: action))
-        guard result.ok else { return Self.outcome(ofError: result.text) }
+        guard result.ok else {
+            Log.features.error("\(name, privacy: .public) command: \(result.text, privacy: .public)")
+            return Self.outcome(ofError: result.text)
+        }
         return result.text.hasPrefix("ok") ? .done : .notFound
     }
 
