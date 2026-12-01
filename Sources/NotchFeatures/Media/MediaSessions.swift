@@ -55,6 +55,8 @@ public struct MediaSession: Decodable, Identifiable, Hashable, Sendable {
         sessions.map { session in
             var session = session
             session.active = session.app == active?.appBundleID && session.title == active?.title
+            // For the system's player its own report is the fresher word on whether it plays.
+            if session.active, let active { session.playing = active.isPlaying }
             return session
         }
         .sorted(by: order)
@@ -66,9 +68,26 @@ public struct MediaSession: Decodable, Identifiable, Hashable, Sendable {
         sessions.filter(\.playing).min(by: chipOrder) ?? sessions.first { $0.title == title }
     }
 
-    /// The one the player is on: the user's pick while it's still there, else Music.
-    static func chosen(in sessions: [MediaSession], picked: String?) -> MediaSession? {
-        sessions.first { $0.id == picked } ?? sessions.first(where: \.isMusic)
+    /// The one the player is on: the user's pick while it's still there; else what is playing,
+    /// Music first when several are; with everything paused, what was heard last, so pausing never
+    /// swaps the player to something else; else Music.
+    static func chosen(in sessions: [MediaSession], picked: String?, heard: Heard? = nil) -> MediaSession? {
+        sessions.first { $0.id == picked }
+            ?? leading(sessions)
+            ?? sessions.first { $0.id == heard?.id }
+            ?? sessions.filter { $0.app == heard?.app }.min(by: chipOrder)
+            ?? sessions.first(where: \.isMusic)
+    }
+
+    /// The playing one that comes first, Music before the others.
+    static func leading(_ sessions: [MediaSession]) -> MediaSession? {
+        sessions.filter(\.playing).min(by: chipOrder)
+    }
+
+    /// What was playing last: its session when the list said so, else only its app.
+    struct Heard: Equatable {
+        var id: String?
+        var app: String?
     }
 
     var isMusic: Bool { app == ScriptedPlayer.music.rawValue }

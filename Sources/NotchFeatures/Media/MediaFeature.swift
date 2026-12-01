@@ -38,7 +38,7 @@ public final class MediaFeature: NotchFeature {
             phase == .stopped ? stop() : start()
             updateAudio()
             if phase == .foreground { refreshScripted() }
-            // The next time the tab opens, it starts on Music again.
+            // The next time the tab opens, it follows what plays again.
             if phase != .foreground { selectedSessionID = nil }
             watchSessions()
             updateOngoing()
@@ -46,8 +46,14 @@ public final class MediaFeature: NotchFeature {
     }
     public private(set) var nowPlaying: NowPlaying?
     /// Every app with something to play, read while the tab is on screen.
-    public private(set) var sessions: [MediaSession] = []
-    /// The session picked in the player; nil shows Music when it has something, else the system's.
+    public private(set) var sessions: [MediaSession] = [] {
+        didSet {
+            guard let playing = MediaSession.leading(sessions) else { return }
+            heard = .init(id: playing.id, app: playing.app)
+        }
+    }
+    private var heard: MediaSession.Heard?
+    /// The session picked in the player; nil follows what's playing, Music first.
     public var selectedSessionID: String? {
         didSet {
             guard selectedSessionID != oldValue else { return }
@@ -564,7 +570,9 @@ public final class MediaFeature: NotchFeature {
 
     /// The picked session while it isn't the system's own, which the player already shows in full.
     var selected: MediaSession? {
-        guard let chosen = MediaSession.chosen(in: sessions, picked: selectedSessionID), !chosen.active else {
+        guard let chosen = MediaSession.chosen(in: sessions, picked: selectedSessionID, heard: heard),
+            !chosen.active
+        else {
             return nil
         }
         return chosen
@@ -696,7 +704,9 @@ public final class MediaFeature: NotchFeature {
         let previous = nowPlaying
         nowPlaying = now
         if now?.isPlaying != previous?.isPlaying { updateAudio() }
-        if now?.isPlaying == true {
+        if let now, now.isPlaying {
+            // With the tab closed there's no list: remember the app, for when it opens on a pause.
+            if phase != .foreground { heard = .init(app: now.appBundleID) }
             pausedAt = nil
         } else if previous?.isPlaying == true {
             pausedAt = .now

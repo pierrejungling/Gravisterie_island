@@ -48,14 +48,31 @@ struct MediaSessionsTests {
         #expect(BrowserPlayer.outcome(ofError: "You must enable 'Allow JavaScript from Apple Events'") == .scriptsOff)
     }
 
-    @Test func musicComesFirstUnlessAnotherIsPicked() {
+    @Test func theOnePlayingLeadsAndMusicWinsATie() {
         let safari = session("com.apple.WebKit.GPU", app: "com.apple.Safari", playing: true, active: true)
         let music = session("com.apple.Music", playing: false, active: false)
-        #expect(MediaSession.chosen(in: [safari, music], picked: nil) == music)
-        #expect(MediaSession.chosen(in: [safari, music], picked: safari.id) == safari)
-        #expect(MediaSession.chosen(in: [safari, music], picked: "gone") == music)
-        #expect(MediaSession.chosen(in: [safari], picked: nil) == nil)
+        #expect(MediaSession.chosen(in: [safari, music], picked: nil) == safari, "the one playing, not the paused one")
+        #expect(MediaSession.chosen(in: [safari, music], picked: music.id) == music)
+        #expect(MediaSession.chosen(in: [safari, music], picked: "gone") == safari)
+        var idle = safari
+        idle.playing = false
+        #expect(MediaSession.chosen(in: [idle, music], picked: nil) == music, "Music when nothing has played")
+        #expect(MediaSession.chosen(in: [idle], picked: nil) == nil)
         #expect([safari, music].sorted(by: MediaSession.chipOrder) == [music, safari])
+        // Whatever plays leads; Music only wins when both do.
+        var still = music
+        still.playing = false
+        var video = safari
+        video.playing = true
+        #expect(MediaSession.chosen(in: [still, video], picked: nil) == video)
+        #expect(MediaSession.chosen(in: [still, video], picked: still.id) == still)
+        var both = music
+        both.playing = true
+        #expect(MediaSession.chosen(in: [video, both], picked: nil) == both)
+        // Pausing the video leaves the player on it.
+        video.playing = false
+        #expect(MediaSession.chosen(in: [still, video], picked: nil, heard: .init(id: video.id, app: video.app)) == video)
+        #expect(MediaSession.chosen(in: [still, video], picked: nil, heard: .init(app: video.app)) == video)
     }
 
     @Test func onlyARealYouTubeAddressGivesAThumbnail() {
