@@ -137,3 +137,22 @@ struct PrinterCameraTests {
         #expect(assembler.add(packet(9, marker: true, [0x41, 9])) == nil, "a gap")
     }
 }
+
+@MainActor
+struct PrinterPillTests {
+    @Test func aRunningPrintIsHandedToTheClosedNotchAndTakenBackWhenItEnds() throws {
+        let defaults = try #require(UserDefaults(suiteName: "printer-\(UUID())"))
+        let printer = PrinterFeature(sessions: BambuSessionStore(load: { nil }, save: { _ in }), defaults: defaults)
+        var pill: Activity?
+        printer.onOngoing = { pill = $0 }
+        printer.show(
+            account: .init(email: "a@example.org", token: "t", username: "u_1"),
+            device: .init(id: "X", name: "Test", model: "X2D", online: true), cover: nil)
+        printer.receive(Data(#"{"print":{"gcode_state":"PREPARE","mc_percent":0}}"#.utf8))
+        #expect(pill?.title == "Préparation")
+        printer.receive(Data(#"{"print":{"gcode_state":"RUNNING","mc_percent":3,"mc_remaining_time":300}}"#.utf8))
+        #expect(pill?.title == "3 %" && pill?.detail == "5 h 00")
+        printer.receive(Data(#"{"print":{"gcode_state":"FINISH","mc_percent":100}}"#.utf8))
+        #expect(pill == nil)
+    }
+}

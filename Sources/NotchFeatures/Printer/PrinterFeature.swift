@@ -57,6 +57,7 @@ public final class PrinterFeature: NotchFeature {
     @ObservationIgnored private var fetchingCover: Task<Void, Never>?
     @ObservationIgnored private var coverFile: String?
     @ObservationIgnored private var shown: Activity?
+    @ObservationIgnored private var loggedStage: PrinterStatus.Stage?
     @ObservationIgnored private var loaded = false
     @ObservationIgnored private var failures = 0
     private static let deviceKey = "printer.device"
@@ -223,6 +224,8 @@ public final class PrinterFeature: NotchFeature {
         switch event {
         case .up:
             line = .live
+            // Back after a lost line: the pill returns now, even if the printer says nothing new.
+            updateOngoing()
         case .report(let data):
             failures = 0
             receive(data)
@@ -261,6 +264,12 @@ public final class PrinterFeature: NotchFeature {
 
     private func updateOngoing() {
         let activity = line == .live ? status.ongoing : nil
+        if (activity == nil) != (shown == nil) || status.stage != loggedStage {
+            loggedStage = status.stage
+            Log.features.notice(
+                "Print stage \(String(describing: self.status.stage), privacy: .public), \(self.status.percent, privacy: .public)%, line \(String(describing: self.line), privacy: .public), pill \(activity != nil, privacy: .public)"
+            )
+        }
         guard activity != shown else { return }
         shown = activity
         onOngoing?(activity)
