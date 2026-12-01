@@ -26,6 +26,8 @@ public struct HomeView: View {
     let clipboard: ClipboardFeature
     let shortcuts: ShortcutsFeature
     let network: NetworkFeature
+    let sensors: SensorsFeature
+    let printer: PrinterFeature
     /// The AI plans' card, from the GitHub build's AI Usage; nil leaves it out.
     let usage: AnyView?
     /// The tabs that are on.
@@ -47,7 +49,8 @@ public struct HomeView: View {
     public init(
         home: HomeFeature, media: MediaFeature, calendar: CalendarFeature, tasks: TasksFeature,
         timer: TimerFeature, prompter: PrompterFeature, notes: NotesFeature, clipboard: ClipboardFeature,
-        shortcuts: ShortcutsFeature, network: NetworkFeature, usage: AnyView?, tabs: Set<FeatureID>,
+        shortcuts: ShortcutsFeature, network: NetworkFeature, sensors: SensorsFeature = SensorsFeature(),
+        printer: PrinterFeature = PrinterFeature(), usage: AnyView?, tabs: Set<FeatureID>,
         open: @escaping (FeatureID) -> Void
     ) {
         self.home = home
@@ -60,6 +63,8 @@ public struct HomeView: View {
         self.clipboard = clipboard
         self.shortcuts = shortcuts
         self.network = network
+        self.sensors = sensors
+        self.printer = printer
         self.usage = usage
         self.tabs = tabs
         self.open = open
@@ -315,6 +320,14 @@ public struct HomeView: View {
         case .clipboard: clipCard
         case .shortcuts: shortcutPads
         case .network: NetworkGlance(network: network, secondary: secondary) { header(.network) }
+        case .sensors:
+            SensorsGlance(sensors: sensors, secondary: secondary) {
+                header(.sensors, detail: sensors.snapshot.watts.map { "\($0.formatted(.number.precision(.fractionLength(1)))) W" })
+            }
+        case .printer:
+            PrinterGlance(printer: printer, secondary: secondary) {
+                header(.printer, detail: printer.status.stage.isBusy ? "\(printer.status.percent) %" : nil, tint: PrinterView.green)
+            }
         }
     }
 
@@ -334,6 +347,8 @@ public struct HomeView: View {
         case .notes: notes
         case .shortcuts: shortcuts
         case .network: network
+        case .sensors: sensors
+        case .printer: printer
         default: nil
         }
     }
@@ -593,6 +608,8 @@ public struct HomeView: View {
             case .music: media.nowPlaying == nil ? nil : media.accent?.color
             case .event: nextEvent.map { $0.color?.color ?? theme.color(.accent) }
             case .timer: timerIsIdle ? nil : theme.color(.accent)
+            case .printer: printer.status.stage.isBusy ? PrinterView.green : nil
+            case .sensors: sensors.snapshot.chip.flatMap { $0 >= 60 ? SensorKind.chip.color(for: $0) : nil }
             default: nil
             }
         let center: UnitPoint = tile == .music ? .init(x: 0.16, y: 0.42) : tile == .event ? .trailing : .bottomLeading

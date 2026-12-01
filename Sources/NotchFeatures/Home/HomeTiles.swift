@@ -29,7 +29,8 @@ public final class HomeFeature: NotchFeature {
     /// The page Home shows; nil for the first.
     var page: Int?
 
-    static let tilesKey = "home.tiles"
+    /// The second layout: Home became a dashboard, so the first ones are left behind.
+    static let tilesKey = "home.tiles.v2"
     @ObservationIgnored private let defaults: UserDefaults
 
     public init(defaults: UserDefaults = .standard) {
@@ -63,10 +64,11 @@ public final class HomeFeature: NotchFeature {
 
 /// A card on Home: what it shows, and the room it takes on a page of four columns and three rows.
 public enum HomeTile: String, CaseIterable, Sendable {
-    case music, event, tasks, usage, timer, script, notes, clipboard, shortcuts, network
+    case music, event, tasks, usage, timer, script, notes, clipboard, shortcuts, network, sensors, printer
 
-    /// Home as it always was: the six cards, in the order that packs into its bento.
-    public static let defaults: [HomeTile] = [.music, .event, .tasks, .usage, .script, .timer]
+    /// Home as a dashboard: the song and the day on top, then the Mac's sensors, the printer, the timer
+    /// and the AI plans, in the order that packs into twelve cells.
+    public static let defaults: [HomeTile] = [.music, .event, .tasks, .sensors, .printer, .timer, .usage]
 
     /// The tab it glances at, which a click opens.
     public var feature: FeatureID {
@@ -81,6 +83,8 @@ public enum HomeTile: String, CaseIterable, Sendable {
         case .clipboard: .clipboard
         case .shortcuts: .shortcuts
         case .network: .network
+        case .sensors: .sensors
+        case .printer: .printer
         }
     }
 
@@ -90,7 +94,7 @@ public enum HomeTile: String, CaseIterable, Sendable {
         case .music: TileSize(columns: 2, rows: 2)
         case .tasks: TileSize(columns: 1, rows: 2)
         case .event, .script, .notes, .clipboard, .shortcuts: TileSize(columns: 2, rows: 1)
-        case .usage, .timer, .network: TileSize(columns: 1, rows: 1)
+        case .usage, .timer, .network, .sensors, .printer: TileSize(columns: 1, rows: 1)
         }
     }
 
@@ -107,6 +111,8 @@ public enum HomeTile: String, CaseIterable, Sendable {
         case .clipboard: "Copies récentes"
         case .shortcuts: "Raccourcis"
         case .network: "Réseau"
+        case .sensors: "Capteurs"
+        case .printer: "Imprimante"
         }
     }
 

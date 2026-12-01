@@ -138,9 +138,29 @@ struct HomeSnapshotTests {
         shortcuts.shortcuts = ["Focus 25", "Morning Routine", "Resize Image", "Share ETA"]
         shortcuts.status = .ready
         let clipboard = try sampleClipboard()
+        let sensors = SensorsFeature(defaults: Self.defaults())
+        sensors.seed(
+            (0..<90).map { index in
+                var sample = SensorSnapshot()
+                sample.at = now.addingTimeInterval(Double(index - 90) * 2)
+                sample.chip = 46 + 9 * sin(Double(index) / 12) + Double(index % 5)
+                sample.chipHottest = 58
+                sample.storage = 38
+                sample.battery = 33
+                sample.watts = 12.4
+                sample.fans = [FanReading(id: 0, rpm: 1350, minimum: 1350, maximum: 6250)]
+                return sample
+            })
+        let printer = PrinterFeature(sessions: BambuSessionStore(load: { nil }, save: { _ in }), defaults: Self.defaults())
+        printer.show(
+            account: .init(email: "a@example.org", token: "t", username: "u_1"),
+            device: .init(id: "X", name: "Test", model: "X2D", online: true), cover: nil)
+        printer.receive(
+            Data(#"{"print":{"gcode_state":"RUNNING","mc_percent":64,"mc_remaining_time":72,"subtask_name":"Support casque"}}"#.utf8))
         return HomeView(
             home: home, media: media, calendar: calendar, tasks: tasks, timer: timer, prompter: prompter,
             notes: notes, clipboard: clipboard, shortcuts: shortcuts, network: try network ?? idleNetwork(),
+            sensors: sensors, printer: printer,
             usage: AnyView(UsageStandIn()), tabs: Set(FeatureID.allCases), open: { _ in })
     }
 

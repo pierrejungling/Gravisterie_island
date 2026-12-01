@@ -101,7 +101,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return AnyView(
                 HomeView(
                     home: home, media: media, calendar: calendar, tasks: tasks, timer: timer, prompter: prompter,
-                    notes: notes, clipboard: clipboard, shortcuts: shortcuts, network: network, usage: usage,
+                    notes: notes, clipboard: clipboard, shortcuts: shortcuts, network: network, sensors: sensors,
+                    printer: printer, usage: usage,
                     tabs: Set(preferences.tabs)
                 ) { [weak self] tab in
                     self?.coordinator?.open(tab)

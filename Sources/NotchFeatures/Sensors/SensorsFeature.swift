@@ -150,6 +150,7 @@ public final class SensorsFeature: NotchFeature {
     func seed(_ samples: [SensorSnapshot]) {
         history = Array(samples.suffix(Self.capacity))
         longHistory = samples
+        if let last = samples.last { snapshot = last }
     }
 
     /// The graph's points: when, and how many degrees, for the chosen sensor and scale.

@@ -11,15 +11,16 @@ struct HomeTilesTests {
         TileSlot(page: page, column: column, row: row)
     }
 
-    @Test func theFirstSixPackIntoTheBentoHomeAlwaysHad() {
+    @Test func theDashboardFillsExactlyOnePage() {
         #expect(
             HomeTile.pack(HomeTile.defaults.map(\.size)) == [
                 slot(0, 0, 0),  // music, 2×2
                 slot(0, 2, 0),  // event, 2×1
                 slot(0, 2, 1),  // tasks, 1×2
-                slot(0, 3, 1),  // usage
-                slot(0, 0, 2),  // script, 2×1
-                slot(0, 3, 2),  // timer
+                slot(0, 3, 1),  // sensors
+                slot(0, 0, 2),  // printer
+                slot(0, 1, 2),  // timer
+                slot(0, 3, 2),  // usage
             ])
     }
 
@@ -48,7 +49,8 @@ struct HomeTilesTests {
     /// The frames the hand-placed bento gave the six cards at the notch's usual size: the right pair
     /// 240 pt, the rows a third of the height less the gaps.
     @Test func theFirstSixLandWhereTheyAlwaysDid() {
-        let (tiles, pages) = HomeView.layout(HomeTile.defaults, in: CGSize(width: 428, height: 200))
+        let first: [HomeTile] = [.music, .event, .tasks, .usage, .script, .timer]
+        let (tiles, pages) = HomeView.layout(first, in: CGSize(width: 428, height: 200))
         let row = (200 - 16) / 3.0
         let frames = Dictionary(uniqueKeysWithValues: tiles.map { ($0.tile, $0.frame) })
         func at(_ tile: HomeTile, _ x: Double, _ y: Double, _ width: Double, _ height: Double) -> Bool {
@@ -74,9 +76,9 @@ struct HomeTilesTests {
         home.add(.network)
         home.remove(.usage)
         home.move(.network, to: .music)
-        #expect(home.tiles == [.network, .music, .event, .tasks, .script, .timer])
+        #expect(home.tiles == [.network, .music, .event, .tasks, .sensors, .printer, .timer])
         home.move(.music, to: .timer)
-        #expect(home.tiles == [.network, .event, .tasks, .script, .timer, .music])
+        #expect(home.tiles == [.network, .event, .tasks, .sensors, .printer, .timer, .music])
         #expect(HomeFeature(defaults: defaults).tiles == home.tiles)
 
         defaults.set(["notes", "someday", "notes", "music"], forKey: HomeFeature.tilesKey)
