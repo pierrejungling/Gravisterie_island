@@ -68,10 +68,6 @@ struct NotchView: View {
         }
     }
 
-    /// A closed floating pill in a contour-line theme keeps the theme's colors: there's no camera
-    /// housing to hide in.
-    private var keepsColorsClosed: Bool { metrics.notch == nil && keepsFrost }
-
     /// La Gravisterie's themes, which veil their glass with their own color.
     private var keepsFrost: Bool { theme.surface.pattern?.kind == .topo }
 
@@ -118,8 +114,8 @@ struct NotchView: View {
             squashKeyframes(opening: presentation.openTab != nil)
         }
         // Closed, the notch is black in every theme, to hide in the camera housing.
-        .environment(\.colorScheme, open || keepsColorsClosed ? theme.appearance.colorScheme : .dark)
-        .environment(\.theme, open || keepsColorsClosed ? theme : theme.onBlack)
+        .environment(\.colorScheme, open ? theme.appearance.colorScheme : .dark)
+        .environment(\.theme, open ? theme : theme.onBlack)
         // Looked at once a minute, so it also catches up after the Mac sleeps.
         .task {
             while !Task.isCancelled {
@@ -197,8 +193,8 @@ struct NotchView: View {
     /// theme's solid color, where text needs a solid backing most.
     private func showsGlass(_ presentation: NotchPresentationState) -> Bool {
         guard #available(macOS 26, *) else { return false }
-        return (presentation.openTab != nil || keepsColorsClosed) && theme.surface.kind == .glass
-            && !reduceTransparency && contrast != .increased
+        return presentation.openTab != nil && theme.surface.kind == .glass && !reduceTransparency
+            && contrast != .increased
     }
 
     /// The theme's color while open and black while closed, or glass that materializes as the black
@@ -236,8 +232,7 @@ struct NotchView: View {
             // A trace of black stays under the glass: the window server sends a click to the window
             // below wherever this one draws nothing, which closed the notch mid-click.
             let framed = open && !glass && frame != nil
-            let colored = (open && !glass) || (!open && keepsColorsClosed)
-            outline.fill(framed ? frame ?? .black : colored ? theme.surface.color.color : .black)
+            outline.fill(framed ? frame ?? .black : open && !glass ? theme.surface.color.color : .black)
                 .opacity(glass ? 0.01 : 1)
             if framed {
                 sheet.transition(.opacity)
@@ -247,7 +242,6 @@ struct NotchView: View {
             if let pattern = theme.surface.pattern, pattern.kind == .topo {
                 topo(pattern, outline, open: open, frosted: glass)
             }
-            pillRim(outline, open: open)
             if open, !glass, let glow = theme.surface.glow { glowing(outline, glow).transition(.opacity) }
             // Over glass, the camera housing stays black, or a theme's band runs the whole width at
             // its height.
@@ -275,15 +269,6 @@ struct NotchView: View {
                 .clipShape(outline)
                 .transition(.opacity)
         }
-    }
-
-    /// A closed pill's accent rim in a contour-line theme. Always in the tree, so it follows the
-    /// shape as it grows and shrinks.
-    private func pillRim(_ outline: NotchShape, open: Bool) -> some View {
-        let pattern = theme.surface.pattern
-        let shows = !open && metrics.notch == nil && pattern?.kind == .topo
-        return outline.stroke(theme.color(.accent).opacity(0.6), lineWidth: 1)
-            .opacity(shows ? 1 : 0)
     }
 
     /// Light in the glow's colors along the inside of the edge, around the notch, and a rim of the same
