@@ -22,6 +22,10 @@ make install
 
 L'app est compilée et signée localement : macOS peut redemander les accès (Calendrier, Rappels, Accessibilité) après une recompilation. Le module de mise à jour automatique du projet d'origine est retiré.
 
+## Icône
+
+Composée dans `icon/icon.html`. Pour la régénérer : `python3 icon/make.py` (Google Chrome et la police Timeless installée sur le Mac).
+
 ## Réglages cachés
 
 | Commande `defaults write be.gravisterie.island …` | Effet |
