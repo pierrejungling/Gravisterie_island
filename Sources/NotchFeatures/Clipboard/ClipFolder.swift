@@ -88,6 +88,12 @@ struct FilePreview: View {
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: pixels,
             kCGImageSourceCreateThumbnailWithTransform: true,
         ]
+        // ImageIO can't draw SVG; AppKit can.
+        if path.lowercased().hasSuffix(".svg") {
+            guard let drawing = NSImage(contentsOfFile: path), drawing.size.width > 0 else { return nil }
+            cache.setObject(drawing, forKey: key)
+            return drawing
+        }
         guard let source = CGImageSourceCreateWithURL(URL(filePath: path) as CFURL, nil),
             CGImageSourceGetCount(source) > 0,
             let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)

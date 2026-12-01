@@ -129,10 +129,13 @@ struct NotchView: View {
         .onHover { engine.send($0 ? .pointerEntered : .pointerExited) }
         .onTapGesture { engine.send(.clicked) }
         .dropDestination(for: URL.self) { urls, _ in
+            guard !OutgoingDrag.isActive else { return false }
             justDropped = true
             engine.send(.dropped)
             return content.dropFiles(urls)
         } isTargeted: { targeted in
+            // Something leaving the notch isn't something arriving.
+            if OutgoingDrag.isActive { return }
             if targeted {
                 justDropped = false
                 engine.send(.dragEntered)

@@ -97,29 +97,32 @@ struct InfosView: View {
     private func row(_ info: ShelfInfo) -> some View {
         let done = copied == info.id.uuidString
         return HStack(spacing: 4) {
-            Button {
+            HStack(spacing: 9) {
+                CopyTile(symbol: Self.symbol(info.title), done: done)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(info.title).themeFont(.body, size: 12, weight: .semibold).lineLimit(1)
+                    Text(done ? "Copié" : info.value)
+                        .themeFont(.body, size: 11)
+                        .monospacedDigit()
+                        .foregroundStyle(done ? ThemeStyle.themeAccent : .themeSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .dragOut(help: "Clic : copier · glisser : déposer ailleurs\n\(info.value)", payloads: { [.text(info.value)] }) {
                 store.copy(info)
                 flash(info.id.uuidString)
-            } label: {
-                HStack(spacing: 9) {
-                    CopyTile(symbol: Self.symbol(info.title), done: done)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(info.title).themeFont(.body, size: 12, weight: .semibold).lineLimit(1)
-                        Text(done ? "Copié" : info.value)
-                            .themeFont(.body, size: 11)
-                            .monospacedDigit()
-                            .foregroundStyle(done ? ThemeStyle.themeAccent : .themeSecondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(RowGive())
-            .help("Copier \(info.value)")
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
             .accessibilityLabel("Copier \(info.title)")
+            .accessibilityAction {
+                store.copy(info)
+                flash(info.id.uuidString)
+            }
             ShelfIconButton(symbol: "pencil", label: "Modifier \(info.title)") {
                 open(Form(id: info.id, title: info.title, value: info.value, group: info.group))
             }
@@ -128,7 +131,6 @@ struct InfosView: View {
         .padding(.trailing, 5)
         .frame(height: 52)
         .copySurface(done: done)
-        .onDrag { NSItemProvider(object: info.value as NSString) }
         .contextMenu {
             Button("Copier") {
                 store.copy(info)

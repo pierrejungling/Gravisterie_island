@@ -253,6 +253,18 @@ public final class ClipboardFeature: NotchFeature {
         item.kind == .image ? NSImage(contentsOf: imageFile(item.id)) : nil
     }
 
+    /// A copied picture as a file with a readable name, to drag into another app.
+    func dragFile(for item: ClipItem) -> URL? {
+        guard item.kind == .image else { return nil }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "glisser-\(item.id.uuidString)")
+        let file = folder.appending(path: "Image copiée.png")
+        if !FileManager.default.fileExists(atPath: file.path) {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? FileManager.default.copyItem(at: imageFile(item.id), to: file)
+        }
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }
+
     /// A smaller copy of an image item, `size` pixels at most on its long side (a card's width at
     /// 2×), made once from its file rather than on every draw.
     public func thumbnail(for item: ClipItem, size: Int = 64) -> NSImage? {

@@ -17,6 +17,9 @@ struct CopyTile: View {
     var icon: NSImage?
     let symbol: String
     let done: Bool
+    /// Shows the whole picture on a mid gray, where a black logo and a white one both show.
+    var whole = false
+    var size = CGSize(width: 38, height: 38)
 
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -25,7 +28,10 @@ struct CopyTile: View {
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         ZStack {
             shape.fill(.themeInk.opacity(0.07))
-            if let picture {
+            if let picture, whole {
+                shape.fill(Color(white: 0.55))
+                Image(nsImage: picture).resizable().aspectRatio(contentMode: .fit).padding(3)
+            } else if let picture {
                 Color.clear.overlay { Image(nsImage: picture).resizable().aspectRatio(contentMode: .fill) }
             } else if let icon {
                 Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit).frame(width: 22, height: 22)
@@ -40,7 +46,7 @@ struct CopyTile: View {
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
             }
         }
-        .frame(width: 38, height: 38)
+        .frame(width: size.width, height: size.height)
         .clipShape(shape)
         // The site's own icon on the corner of its picture, to tell two pages apart from two sites.
         .overlay(alignment: .bottomTrailing) {

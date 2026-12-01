@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import AppKit
+import NotchCore
 import NotchTheme
 import SwiftUI
 
@@ -8,6 +9,8 @@ import SwiftUI
 struct LinksView: View {
     let store: LinkStore
     @Binding var dropped: String?
+    /// Takes files dropped here to the tray.
+    var keep: ([URL]) -> Bool = { _ in false }
 
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -58,7 +61,9 @@ struct LinksView: View {
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
-            guard let address = urls.lazy.compactMap({ $0.isFileURL ? nil : LinkStore.address($0.absoluteString) }).first
+            guard !OutgoingDrag.isActive else { return false }
+            if urls.contains(where: \.isFileURL) { return keep(urls.filter(\.isFileURL)) }
+            guard let address = urls.lazy.compactMap({ LinkStore.address($0.absoluteString) }).first
             else { return false }
             open(Form(url: address))
             return true
@@ -107,28 +112,31 @@ struct LinksView: View {
     private func row(_ link: ShelfLink) -> some View {
         let done = copied == link.id.uuidString
         return HStack(spacing: 4) {
-            Button {
+            HStack(spacing: 9) {
+                thumbnail(link, done: done)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(link.title).themeFont(.body, size: 12, weight: .semibold).lineLimit(1)
+                    Text(done ? "Copié" : Self.short(link.url))
+                        .themeFont(.body, size: 10)
+                        .foregroundStyle(done ? ThemeStyle.themeAccent : .themeSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .dragOut(help: "Clic : copier · glisser : déposer ailleurs\n\(link.url)", payloads: { [.link(link.url)] }) {
                 store.copy(link)
                 flash(link.id.uuidString)
-            } label: {
-                HStack(spacing: 9) {
-                    thumbnail(link, done: done)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(link.title).themeFont(.body, size: 12, weight: .semibold).lineLimit(1)
-                        Text(done ? "Copié" : Self.short(link.url))
-                            .themeFont(.body, size: 10)
-                            .foregroundStyle(done ? ThemeStyle.themeAccent : .themeSecondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(RowGive())
-            .help("Copier \(link.url)")
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
             .accessibilityLabel("Copier \(link.title)")
+            .accessibilityAction {
+                store.copy(link)
+                flash(link.id.uuidString)
+            }
             icon("arrow.up.right", "Ouvrir \(link.title)") {
                 if let url = URL(string: link.url) { NSWorkspace.shared.open(url) }
             }
@@ -140,7 +148,6 @@ struct LinksView: View {
         .padding(.trailing, 5)
         .frame(height: 52)
         .copySurface(done: done)
-        .onDrag { NSItemProvider(object: (URL(string: link.url) ?? URL(filePath: "/")) as NSURL) }
         .contextMenu {
             Button("Copier") { store.copy(link) }
             Button("Monter") { store.move(link, by: -1) }

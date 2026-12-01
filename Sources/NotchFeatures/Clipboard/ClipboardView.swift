@@ -248,26 +248,10 @@ struct ClipboardView: View {
             theme.surface.pattern?.kind == .topo ? 10 : theme.controls?.radius.map { CGFloat($0) } ?? 12
         let tint = item.color.flatMap(ClipColor.init(rawValue:))?.color(dark: theme.appearance == .dark)
         return VStack(alignment: .leading, spacing: 8) {
-            Button {
-                if !selecting {
-                    // ⌥-click pastes straight into the app in front.
-                    NSEvent.modifierFlags.contains(.option) ? clipboard.paste(item) : copy(item)
-                } else if ticked {
-                    selected.remove(item.id)
-                } else {
-                    selected.insert(item.id)
-                }
-            } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    cardHeader(item, ticked: ticked, number: number)
-                    content(item)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 6) {
+                cardHeader(item, ticked: ticked, number: number)
+                grab(content(item).frame(maxWidth: .infinity, alignment: .topLeading), item, ticked: ticked)
             }
-            .buttonStyle(CardPress())
-            .help(selecting ? (ticked ? "Désélectionner" : "Sélectionner") : tooltip(item))
             if !selecting {
                 actions(item)
                 if unfolded.contains(item.id), item.paths.count > 1 { fileList(item) }
@@ -276,8 +260,6 @@ struct ClipboardView: View {
         .padding(9)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .copySurface(done: done(item), radius: radius, tint: tint, ticked: ticked)
-        // Dragged out of the notch, a card drops what it holds into another app.
-        .onDrag { dragged(item) }
         .contextMenu {
             Button("Copier") { copy(item) }
             Button(item.favorite ? "Retirer des favoris" : "Ajouter aux favoris") { clipboard.toggleFavorite(item) }
@@ -301,6 +283,27 @@ struct ClipboardView: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(ticked ? .isSelected : [])
         .accessibilityAction(named: "Supprimer") { delete(item) }
+    }
+
+    /// A click on a part of a card copies it (⌥-click pastes into the app in front), or ticks it
+    /// while selecting; a drag takes what it holds into another app.
+    private func grab(_ part: some View, _ item: ClipItem, ticked: Bool) -> some View {
+        part
+            .contentShape(Rectangle())
+            .dragOut(
+                help: selecting ? (ticked ? "Désélectionner" : "Sélectionner") : tooltip(item),
+                payloads: { selecting ? [] : dragged(item) }
+            ) {
+                if !selecting {
+                    NSEvent.modifierFlags.contains(.option) ? clipboard.paste(item) : copy(item)
+                } else if ticked {
+                    selected.remove(item.id)
+                } else {
+                    selected.insert(item.id)
+                }
+            }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { copy(item) }
     }
 
     /// What can be done with a card, by what it holds.
@@ -389,12 +392,20 @@ struct ClipboardView: View {
             ForEach(item.paths, id: \.self) { path in
                 let here = FileManager.default.fileExists(atPath: path)
                 HStack(spacing: 7) {
-                    FilePreview(path: path, side: 18)
-                    Text(URL(filePath: path).lastPathComponent)
-                        .themeFont(.body, size: 11)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer(minLength: 4)
+                    HStack(spacing: 7) {
+                        FilePreview(path: path, side: 18)
+                        Text(URL(filePath: path).lastPathComponent)
+                            .themeFont(.body, size: 11)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 4)
+                    }
+                    .contentShape(Rectangle())
+                    .dragOut(help: path, payloads: { here ? [.file(URL(filePath: path))] : [] }) {
+                        guard here else { return }
+                        clipboard.pickFile(path)
+                        flash(path)
+                    }
                     if here {
                         action(copied == path ? "checkmark" : "doc.on.doc", nil) {
                             clipboard.pickFile(path)
@@ -418,14 +429,13 @@ struct ClipboardView: View {
         return text + "\n\nClic : recopier · ⌥-clic : coller"
     }
 
-    private func dragged(_ item: ClipItem) -> NSItemProvider {
+    /// What a card carries out of the notch: every file of a group at once.
+    private func dragged(_ item: ClipItem) -> [DragPayload] {
         switch item.kind {
-        case .text: NSItemProvider(object: item.text as NSString)
-        case .link: item.webAddress.map { NSItemProvider(object: $0 as NSURL) } ?? NSItemProvider(object: item.text as NSString)
-        case .files:
-            // One file drags as itself; a group drags its first (macOS takes one per card).
-            item.existingFiles.first.flatMap(NSItemProvider.init(contentsOf:)) ?? NSItemProvider()
-        case .image: clipboard.image(for: item).map { NSItemProvider(object: $0) } ?? NSItemProvider()
+        case .text: [.text(item.text)]
+        case .link: [item.webAddress == nil ? .text(item.text) : .link(item.text)]
+        case .files: item.existingFiles.map { DragPayload.file($0) }
+        case .image: clipboard.dragFile(for: item).map { [.file($0)] } ?? []
         }
     }
 
@@ -433,7 +443,7 @@ struct ClipboardView: View {
     /// selecting, its tick.
     private func cardHeader(_ item: ClipItem, ticked: Bool, number: Int?) -> some View {
         let copied = done(item)
-        return HStack(spacing: 9) {
+        let label = HStack(spacing: 9) {
             CopyTile(
                 icon: item.kind == .link ? LinkPreviews.shared.preview(of: item.text)?.icon : nil,
                 symbol: symbol(item), done: copied)
@@ -445,6 +455,9 @@ struct ClipboardView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
+        }
+        return HStack(spacing: 9) {
+            grab(label, item, ticked: ticked)
             if let number {
                 Text("⌘\(number)").themeFont(.mono, size: 9.5).foregroundStyle(.themeInk.opacity(0.4))
             }
@@ -578,17 +591,6 @@ struct LinkPicture: View {
             .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             .transition(.opacity)
             .accessibilityHidden(true)
-    }
-}
-
-/// A card's give under a click.
-private struct CardPress: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
-            .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.13), value: configuration.isPressed)
     }
 }
 

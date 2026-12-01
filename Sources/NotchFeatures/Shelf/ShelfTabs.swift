@@ -3,14 +3,17 @@ import AppKit
 import NotchTheme
 import SwiftUI
 
-/// The shelf tab's three sides: the files dropped on it, and the links and infos kept there.
+/// The shelf tab's three sides: links, infos, and files. The files side also holds the tray where
+/// files dropped on the notch wait.
 struct ShelfTabs: View {
     let shelf: ShelfFeature
     let links: LinkStore
     let infos: InfoStore
+    let library: FileStore
 
     private enum Side: String { case files, links, infos }
-    @AppStorage("shelf.side") private var shown = Side.files
+    @AppStorage("shelf.side") private var shown = Side.links
+    @AppStorage("shelf.showsTray") private var showsTray = false
     /// An address dropped on the tab, waiting to be named.
     @State private var dropped: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -19,19 +22,31 @@ struct ShelfTabs: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 4) {
-                side("Fichiers", symbol: "tray.full", .files)
                 side("Liens", symbol: "link", .links)
                 side("Infos", symbol: "text.badge.checkmark", .infos)
+                side("Fichiers", symbol: "folder", .files)
                 Spacer(minLength: 0)
             }
             Group {
                 switch shown {
-                case .files: ShelfView(shelf: shelf)
-                case .links: LinksView(store: links, dropped: $dropped)
+                case .files where showsTray:
+                    VStack(alignment: .leading, spacing: 6) {
+                        ShelfChip(symbol: "chevron.left", title: "Mes fichiers") { showsTray = false }
+                        ShelfView(shelf: shelf)
+                    }
+                case .files:
+                    FilesView(store: library, dropped: shelf.items.count) { showsTray = true }
+                case .links: LinksView(store: links, dropped: $dropped, keep: shelf.add)
                 case .infos: InfosView(store: infos)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        // Files dropped on the notch show where they landed.
+        .onChange(of: shelf.items.count) { before, after in
+            guard after > before else { return }
+            shown = .files
+            showsTray = true
         }
     }
 
