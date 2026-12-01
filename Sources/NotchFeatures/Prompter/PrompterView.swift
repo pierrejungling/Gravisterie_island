@@ -43,7 +43,7 @@ struct PrompterView: View {
                 ForEach(PrompterFeature.Mode.allCases, id: \.self, content: modeButton)
                 Spacer(minLength: 4)
                 control("Import\u{2026}", prompter.importScript)
-                control("Start", prompter.start)
+                control("Démarrer", prompter.start)
                     .disabled(prompter.script.allSatisfy(\.isWhitespace))
             }
         }
@@ -320,7 +320,7 @@ struct PrompterView: View {
                 .disabled(prompter.textSize >= PrompterFeature.textSizes.upperBound)
             Button("Smaller Text") { prompter.textSize -= 2 }
                 .disabled(prompter.textSize <= PrompterFeature.textSizes.lowerBound)
-            Toggle("Mirror", isOn: $prompter.mirrored)
+            Toggle("Miroir", isOn: $prompter.mirrored)
             Divider()
             Button("Import a Script\u{2026}", action: prompter.importScript)
             Button("Edit the Script", action: prompter.edit)
@@ -331,7 +331,7 @@ struct PrompterView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Text size, mirror, import, and edit")
-        .accessibilityLabel("More")
+        .accessibilityLabel("Plus")
     }
 
     /// Read or pause; once the script's read, back to its start to read it again.
@@ -396,11 +396,11 @@ struct PrompterView: View {
         case .microphone:
             banner(
                 "Microphone access is off. Allow ILoveNotch in Privacy & Security, or use Scroll.",
-                fix: ("Open Settings", { NSWorkspace.shared.open(.privacySettings("Privacy_Microphone")) }))
+                fix: ("Ouvrir les réglages", { NSWorkspace.shared.open(.privacySettings("Privacy_Microphone")) }))
         case .speechRecognition:
             banner(
                 "Speech Recognition is off. Allow ILoveNotch in Privacy & Security, or use Scroll or Words.",
-                fix: ("Open Settings", { NSWorkspace.shared.open(.privacySettings("Privacy_SpeechRecognition")) }))
+                fix: ("Ouvrir les réglages", { NSWorkspace.shared.open(.privacySettings("Privacy_SpeechRecognition")) }))
         case .message(let message):
             banner(message, fix: nil)
         }

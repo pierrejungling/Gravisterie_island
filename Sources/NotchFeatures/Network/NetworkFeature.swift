@@ -37,9 +37,9 @@ public final class NetworkFeature: NotchFeature {
 
         public var title: String {
             switch self {
-            case .always: "Always"
-            case .transfers: "While Downloading"
-            case .off: "Never"
+            case .always: "Toujours"
+            case .transfers: "Pendant un téléchargement"
+            case .off: "Jamais"
             }
         }
     }

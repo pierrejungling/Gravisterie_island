@@ -86,7 +86,7 @@ public final class VolumeMonitor {
             case ..<0.67: "speaker.wave.2.fill"
             default: "speaker.wave.3.fill"
             }
-        let title = state.muted ? "Muted" : "\(Int((level * 100).rounded()))%"
+        let title = state.muted ? "Son coupé" : "\(Int((level * 100).rounded()))%"
         return Activity(feature: nil, symbol: symbol, title: title, level: level, duration: .milliseconds(1500))
     }
 

@@ -133,7 +133,7 @@ private struct LiveStrip: View {
                     .frame(height: compact ? 14 : 18)
                 if peak > 0 {
                     let speed = NetworkFeature.speed(peak)
-                    Text(look.words(look == .console ? "Max" : "Peak") + " \(speed.value) \(speed.unit)")
+                    Text(look.words(look == .console ? "Max" : "Pic") + " \(speed.value) \(speed.unit)")
                         .themeFont(.body, size: compact ? 9 : 9.5, weight: .medium)
                         .foregroundStyle(.themeSecondary)
                         .fixedSize()
@@ -164,9 +164,9 @@ private struct LiveStrip: View {
             case .printed: EmptyView()
             }
             if look == .printed {
-                Text("Now").themeFont(.display, size: compact ? 12 : 14, weight: .semibold)
+                Text("Maintenant").themeFont(.display, size: compact ? 12 : 14, weight: .semibold)
             } else {
-                Text(look.words("Live"))
+                Text(look.words("Direct"))
                     .themeFont(.body, size: compact ? 9.5 : 10.5, weight: .semibold)
                     .foregroundStyle(.themeSecondary)
             }
@@ -212,7 +212,7 @@ private struct MinuteGraph: View {
         Button(action: close) {
             VStack(alignment: .leading, spacing: compact ? 2 : 4) {
                 HStack(spacing: 6) {
-                    Text(look.words("Last minute"))
+                    Text(look.words("Dernière minute"))
                         .themeFont(look == .printed ? .display : .body, size: compact ? 10.5 : 12, weight: .semibold)
                     Spacer(minLength: 4)
                     ThemeSymbol("xmark")
@@ -220,7 +220,7 @@ private struct MinuteGraph: View {
                         .foregroundStyle(.themeSecondary)
                 }
                 HStack(spacing: 6) {
-                    Text(look.words(look == .console ? "Max" : "Peak")).foregroundStyle(.themeSecondary)
+                    Text(look.words(look == .console ? "Max" : "Pic")).foregroundStyle(.themeSecondary)
                     Flow(upload: false, amount: "\(down.value) \(down.unit)").foregroundStyle(tint.downInk)
                     Flow(upload: true, amount: "\(up.value) \(up.unit)").foregroundStyle(tint.upInk)
                 }
@@ -945,10 +945,10 @@ extension HistoryRange {
     /// A ledger row's name.
     var ledgerTitle: String {
         switch self {
-        case .day: "Today"
-        case .week: "This week"
-        case .month: "This month"
-        case .year: "This year"
+        case .day: "Aujourd'hui"
+        case .week: "Cette semaine"
+        case .month: "Ce mois"
+        case .year: "Cette année"
         }
     }
 

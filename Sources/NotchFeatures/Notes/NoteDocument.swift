@@ -82,7 +82,7 @@ public struct Note: Identifiable, Equatable, Sendable {
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .map { $0.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces) }
             .first { !$0.isEmpty }
-        return line ?? "New Note"
+        return line ?? "Nouvelle note"
     }
 
     /// A few lines after the title, for the hover preview.

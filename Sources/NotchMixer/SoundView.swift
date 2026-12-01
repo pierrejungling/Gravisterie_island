@@ -102,7 +102,7 @@ public struct SoundView: View {
             ThemeSymbol("waveform")
                 .themeFont(.body, size: 16, weight: .medium)
                 .foregroundStyle(.themeInk.opacity(0.45))
-            Text("Apps playing sound show up here")
+            Text("Les apps qui jouent du son apparaissent ici")
                 .themeFont(.body, size: 10)
                 .foregroundStyle(.themeInk.opacity(0.55))
                 .multilineTextAlignment(.center)
@@ -114,7 +114,7 @@ public struct SoundView: View {
         HStack(spacing: 6) {
             ThemeSymbol("exclamationmark.triangle.fill").foregroundStyle(.yellow)
             Text("Allow System Audio Recording to change app volumes").lineLimit(1)
-            Button("Open Settings") { NSWorkspace.shared.open(.privacySettings("Privacy_AudioCapture")) }
+            Button("Ouvrir les réglages") { NSWorkspace.shared.open(.privacySettings("Privacy_AudioCapture")) }
                 .buttonStyle(.plain)
                 .fontWeight(.semibold)
         }
@@ -150,7 +150,7 @@ private struct ChannelStrip: View {
                 mixer.setLevel($0, of: app.id)
             }
             if !slim {
-                Text(muted ? "Muted" : "\(percent)%")
+                Text(muted ? "Son coupé" : "\(percent)%")
                     .themeFont(.body, size: 10)
                     .monospacedDigit()
                     .foregroundStyle(.themeSecondary)
@@ -174,16 +174,16 @@ private struct ChannelStrip: View {
         .onHover { hovering = $0 }
         .background(ScrollCatcher { mixer.setLevel(mixer.level(of: app.id) + $0, of: app.id) })
         .contextMenu {
-            Button(muted ? "Unmute" : "Mute") { mixer.toggleMute(app.id) }
-            if mixer.isAdjusted(app.id) { Button("Reset to 100%") { mixer.reset(app.id) } }
+            Button(muted ? "Réactiver le son" : "Couper le son") { mixer.toggleMute(app.id) }
+            if mixer.isAdjusted(app.id) { Button("Remettre à 100 %") { mixer.reset(app.id) } }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(app.name)
-        .accessibilityValue(muted ? "Muted" : "\(percent)%")
+        .accessibilityValue(muted ? "Son coupé" : "\(percent)%")
         .accessibilityAdjustableAction { direction in
             mixer.setLevel(level + (direction == .increment ? 0.05 : -0.05), of: app.id)
         }
-        .accessibilityAction(named: muted ? "Unmute" : "Mute") { mixer.toggleMute(app.id) }
+        .accessibilityAction(named: muted ? "Réactiver le son" : "Couper le son") { mixer.toggleMute(app.id) }
     }
 
     /// The app's own icon: glowing in its color on a dark sheet, framed like a print where the
@@ -293,8 +293,8 @@ private struct MasterSection: View {
     private var switcher: some View {
         let underline = theme.controls?.selection == .underline
         return HStack(spacing: 0) {
-            segment(.output, title: "Output")
-            segment(.input, title: "Input")
+            segment(.output, title: "Sortie")
+            segment(.input, title: "Entrée")
         }
         .padding(underline ? 0 : 2)
         .background {
@@ -324,7 +324,7 @@ private struct MasterSection: View {
         }
         .buttonStyle(.plain)
         .help(kind == .output ? "Where sound plays" : "Where sound comes in")
-        .accessibilityLabel(kind == .output ? "Output devices" : "Input devices")
+        .accessibilityLabel(kind == .output ? "Sorties audio" : "Entrées audio")
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
@@ -345,7 +345,7 @@ private struct MasterSection: View {
                 mixer.setDeviceLevel($0, for: direction)
             }
             if !slim {
-                Text(output ? "Master" : "Gain")
+                Text(output ? "Principal" : "Gain")
                     .themeFont(.body, size: 9.5)
                     .foregroundStyle(.themeSecondary)
             }
@@ -354,7 +354,7 @@ private struct MasterSection: View {
                 mutedSymbol: output ? "speaker.slash.fill" : "mic.slash.fill"
             ) { mixer.toggleDeviceMute(direction) }
             .disabled(device == nil)
-            .help(muted ? "Unmute" : "Mute")
+            .help(muted ? "Réactiver le son" : "Couper le son")
         }
         .background(
             ScrollCatcher { step in
@@ -363,12 +363,12 @@ private struct MasterSection: View {
             }
         )
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(output ? "Output volume" : "Input volume")
-        .accessibilityValue(muted ? "Muted" : "\(percent)%")
+        .accessibilityLabel(output ? "Volume de sortie" : "Volume d'entrée")
+        .accessibilityValue(muted ? "Son coupé" : "\(percent)%")
         .accessibilityAdjustableAction { change in
             mixer.setDeviceLevel(min(max(level + (change == .increment ? 0.05 : -0.05), 0), 1), for: direction)
         }
-        .accessibilityAction(named: muted ? "Unmute" : "Mute") { mixer.toggleDeviceMute(direction) }
+        .accessibilityAction(named: muted ? "Réactiver le son" : "Couper le son") { mixer.toggleDeviceMute(direction) }
     }
 
     /// A theme with a light sheet and a display face of its own sets it as a title (Paper's serif);
@@ -846,10 +846,10 @@ private struct MixerSettings: View {
 
     var body: some View {
         LabeledContent {
-            Button("Reset All") { mixer.resetAll() }
+            Button("Tout réinitialiser") { mixer.resetAll() }
                 .disabled(mixer.levels.isEmpty && mixer.muted.isEmpty)
         } label: {
-            Text("App volumes")
+            Text("Volume des apps")
             Text(
                 "Turn each app up, down, or off in the Sound tab. It uses the waveform's system audio permission, "
                     + "and nothing is recorded.")

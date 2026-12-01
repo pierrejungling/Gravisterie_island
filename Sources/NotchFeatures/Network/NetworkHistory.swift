@@ -27,10 +27,10 @@ public enum HistoryRange: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .day: "Day"
-        case .week: "Week"
-        case .month: "Month"
-        case .year: "Year"
+        case .day: "Jour"
+        case .week: "Semaine"
+        case .month: "Mois"
+        case .year: "Année"
         }
     }
 

@@ -136,7 +136,7 @@ private struct ShelfTile: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             if !compact {
-                Text(url.map { Self.kindAndSize($0, values) } ?? "Missing")
+                Text(url.map { Self.kindAndSize($0, values) } ?? "Introuvable")
                     .themeFont(.body, size: 10)
                     .foregroundStyle(
                         url == nil
@@ -156,15 +156,15 @@ private struct ShelfTile: View {
         .gesture(TapGesture(count: 2).onEnded { shelf.quickLook([item]) })
         .simultaneousGesture(TapGesture().onEnded(pick))
         .contextMenu {
-            Button("Quick Look") { shelf.quickLook([item]) }.disabled(url == nil)
-            Button("Show in Finder") { shelf.reveal(item) }.disabled(url == nil)
-            Button("Copy") { shelf.copy([item]) }.disabled(url == nil)
+            Button("Coup d'œil") { shelf.quickLook([item]) }.disabled(url == nil)
+            Button("Afficher dans le Finder") { shelf.reveal(item) }.disabled(url == nil)
+            Button("Copier") { shelf.copy([item]) }.disabled(url == nil)
             Button("AirDrop") { shelf.airDrop([item]) }.disabled(url == nil)
             if let send = shelf.sendToAndroid {
                 Button("Quick Share\u{2026}") { url.map { send([$0]) } }.disabled(url == nil)
             }
             Divider()
-            Button("Remove from Shelf") { shelf.remove([item]) }
+            Button("Retirer de l'étagère") { shelf.remove([item]) }
         }
         .help(item.name)
         .accessibilityElement(children: .ignore)
@@ -172,8 +172,8 @@ private struct ShelfTile: View {
         .accessibilityValue(url.map { Self.kindAndSize($0, values) } ?? "")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { shelf.select(item, adding: true) }
-        .accessibilityAction(named: "Quick Look") { shelf.quickLook([item]) }
-        .accessibilityAction(named: "Remove from Shelf") { shelf.remove([item]) }
+        .accessibilityAction(named: "Coup d'œil") { shelf.quickLook([item]) }
+        .accessibilityAction(named: "Retirer de l'étagère") { shelf.remove([item]) }
     }
 
     private static let keys: Set<URLResourceKey> = [
@@ -264,7 +264,7 @@ private struct ShelfTile: View {
     static func kindAndSize(_ url: URL, _ values: URLResourceValues?) -> String {
         let kind =
             url.pathExtension.isEmpty
-            ? (values?.isDirectory == true ? "Folder" : "File") : url.pathExtension.uppercased()
+            ? (values?.isDirectory == true ? "Dossier" : "Fichier") : url.pathExtension.uppercased()
         guard let size = values?.fileSize else { return kind }
         return "\(kind) · \(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))"
     }
@@ -319,8 +319,8 @@ private struct DropTile: View {
         Button(action: shelf.pasteOrBeep) {
             VStack(spacing: 4) {
                 ThemeSymbol("plus").themeFont(.body, size: 16, weight: .medium)
-                Text("Drop to add").themeFont(.body, size: 11, weight: .semibold)
-                if !compact { Text("or click to paste").themeFont(.body, size: 10) }
+                Text("Déposer pour ajouter").themeFont(.body, size: 11, weight: .semibold)
+                if !compact { Text("ou clique pour coller").themeFont(.body, size: 10) }
             }
             .foregroundStyle(.themeSecondary)
             .lineLimit(1)
@@ -329,8 +329,8 @@ private struct DropTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Click to paste files you copied in Finder")
-        .accessibilityLabel("Paste files")
+        .help("Clique pour coller des fichiers copiés dans le Finder")
+        .accessibilityLabel("Coller des fichiers")
     }
 }
 
@@ -348,20 +348,20 @@ private struct DropZone: View {
         .background { DashedWell() }
         .contentShape(Rectangle())
         .onTapGesture(perform: shelf.pasteOrBeep)
-        .help("Click to paste files you copied in Finder")
+        .help("Clique pour coller des fichiers copiés dans le Finder")
         .accessibilityElement(children: .contain)
-        .accessibilityAction(named: "Paste Files", shelf.pasteOrBeep)
+        .accessibilityAction(named: "Coller des fichiers", shelf.pasteOrBeep)
     }
 
     private func content(full: Bool) -> some View {
-        let hint = "Keep them handy, then drag them back out, or click to paste ones you copied."
+        let hint = "Garde-les à portée, puis ressors-les en les glissant."
         return VStack(spacing: 6) {
             if full {
                 ThemeSymbol("tray.and.arrow.down").themeFont(.body, size: 22, weight: .semibold)
                     .foregroundStyle(.themeSecondary)
             }
-            Text("Drop files here").themeFont(.display, size: 15, weight: .semibold)
-            Text(full ? hint : "or click to paste")
+            Text("Dépose des fichiers ici").themeFont(.display, size: 15, weight: .semibold)
+            Text(full ? hint : "ou clique pour coller")
                 .themeFont(.body, size: 11)
                 .foregroundStyle(.themeSecondary)
                 .multilineTextAlignment(.center)
@@ -430,12 +430,12 @@ private struct ActionBar: View {
                     ) { send(urls) }
                     .disabled(urls.isEmpty)
                 }
-                BarButton("Copy", symbol: "doc.on.clipboard", words: words, help: "Copy \(what), to paste in Finder") {
+                BarButton("Copier", symbol: "doc.on.clipboard", words: words, help: "Copy \(what), to paste in Finder") {
                     shelf.copy(targets)
                 }
                 .disabled(urls.isEmpty)
                 BarButton(
-                    "Clear", symbol: words ? nil : "xmark", words: words, style: .secondary,
+                    "Effacer", symbol: words ? nil : "xmark", words: words, style: .secondary,
                     help: picked == 0 ? "Take every file off the shelf" : "Take \(what) off the shelf"
                 ) { shelf.remove(targets) }
             }

@@ -14,9 +14,9 @@ public enum NoteSort: String, CaseIterable, Identifiable, Sendable {
 
     public var name: String {
         switch self {
-        case .modified: "Last Edited"
-        case .created: "Date Created"
-        case .title: "Title"
+        case .modified: "Dernière modification"
+        case .created: "Date de création"
+        case .title: "Titre"
         }
     }
 }
@@ -158,12 +158,12 @@ public final class NotesFeature: NotchFeature {
         guard let note = notes.first(where: { $0.id == id }), let send = onSendToTasks else { return 0 }
         let items = note.openChecklistItems
         guard !items.isEmpty else {
-            show(notice: "No unticked checklist items")
+            show(notice: "Aucune case non cochée")
             return 0
         }
         let sent = items.filter(send).count
         switch sent {
-        case 0: show(notice: "Allow Reminders access in the Tasks tab first")
+        case 0: show(notice: "Autorise d'abord les rappels dans l'onglet Rappels")
         case 1: show(notice: "Sent 1 item to Tasks")
         default: show(notice: "Sent \(sent) items to Tasks")
         }
@@ -197,7 +197,7 @@ public final class NotesFeature: NotchFeature {
         guard folder.standardizedFileURL != directory.standardizedFileURL else { return }
         let options: URL.BookmarkCreationOptions = ShelfFeature.sandboxed ? .withSecurityScope : []
         guard let bookmark = try? folder.bookmarkData(options: options) else {
-            show(notice: "Couldn't use that folder")
+            show(notice: "Dossier inutilisable")
             return
         }
         if !usesCustomFolder { moveNotes(from: directory, to: folder) }

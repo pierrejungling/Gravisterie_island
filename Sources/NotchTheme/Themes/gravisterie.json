@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "gravisterie",
+  "name": "Gravisterie",
+  "order": 5,
+  "appearance": "dark",
+  "surface": {
+    "kind": "glass",
+    "color": "#0D0C0B",
+    "pattern": { "kind": "topo", "color": "#FF5A3C", "spacing": 14 }
+  },
+  "colors": {
+    "ink": "#F4EFE9",
+    "secondary": "#A89D91",
+    "tertiary": "#8F857A",
+    "fill": "#FF6E501F",
+    "accent": "#FF5A3C",
+    "onAccent": "#0D0C0B",
+    "highlight": "#FF5A3C",
+    "onHighlight": "#0D0C0B",
+    "series": ["#F4EFE9", "#FF5A3C"]
+  },
+  "fonts": {
+    "display": { "family": "Syne", "weight": "bold" },
+    "body": { "family": "Inter" },
+    "mono": { "family": "JetBrains Mono" },
+    "numbers": { "family": "JetBrains Mono" }
+  },
+  "controls": { "style": "outline", "radius": 2, "lineColor": "#FF6E5029", "selection": "block" },
+  "icons": { "everywhere": true, "set": "lucide", "stroke": 1.8 },
+  "radii": { "notchTop": 8, "notchBottom": 14 },
+  "tabs": "text",
+  "seekBar": { "line": 2.5, "cap": "square", "rest": "solid", "head": "block", "fill": "accent" },
+  "waveform": { "bar": 2, "gap": 2, "shape": "square", "fill": "accent" }
+}

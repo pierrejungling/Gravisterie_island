@@ -50,7 +50,7 @@ struct NotePage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 3) {
                 if note.isEmpty {
-                    Text("Write something").themeFont(.body, size: Self.bodySize).foregroundStyle(.themeTertiary)
+                    Text("Écris quelque chose").themeFont(.body, size: Self.bodySize).foregroundStyle(.themeTertiary)
                 } else {
                     ForEach(Array(Note.lines(of: note.text).enumerated()), id: \.offset) { index, line in
                         self.line(MarkdownLine(line), at: index)
@@ -73,7 +73,7 @@ struct NotePage: View {
         .background { Color.clear.contentShape(Rectangle()).onTapGesture { edit(nil) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Note text")
-        .accessibilityAction(named: "Edit") { edit(nil) }
+        .accessibilityAction(named: "Modifier") { edit(nil) }
     }
 
     @ViewBuilder private func line(_ line: MarkdownLine, at index: Int) -> some View {
@@ -166,8 +166,8 @@ struct NotePage: View {
                     .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.82), value: showsPalette)
                     .contentShape(Circle().inset(by: -4))
             }
-            .help(showsPalette ? "Close colors" : "Color")
-            .accessibilityLabel(note.color.map { "Color: \($0.name)" } ?? "Color")
+            .help(showsPalette ? "Close colors" : "Couleur")
+            .accessibilityLabel(note.color.map { "Color: \($0.name)" } ?? "Couleur")
             // The palette opens over the other buttons, which step aside while it's out.
             ZStack(alignment: .leading) {
                 HStack(spacing: 8) {
@@ -176,7 +176,7 @@ struct NotePage: View {
                         ThemeSymbol("square.and.arrow.up")
                     }
                     .help("Share to Notes, Mail, Messages, and more")
-                    .accessibilityLabel("Share")
+                    .accessibilityLabel("Partager")
                     Spacer(minLength: 0)
                     status
                 }
@@ -230,7 +230,7 @@ struct NotePage: View {
             .themePlatter(0.1, in: Capsule())
             .contentShape(Capsule())
         }
-        .help("Send unticked items to Tasks")
+        .help("Envoyer les cases non cochées aux rappels")
         .accessibilityLabel(count == 1 ? "Send 1 unticked item to Tasks" : "Send \(count) unticked items to Tasks")
     }
 
@@ -240,7 +240,7 @@ struct NotePage: View {
         if let notice = notes.notice {
             Text(notice).foregroundStyle(.themeInk.opacity(0.85)).transition(.opacity)
         } else {
-            let words = note.wordCount == 1 ? "1 word" : "\(note.wordCount) words"
+            let words = note.wordCount == 1 ? "1 mot" : "\(note.wordCount) mots"
             ViewThatFits(in: .horizontal) {
                 Text("\(words) · Edited \(note.modified, format: .relative(presentation: .named))")
                 Text("Edited \(note.modified, format: .relative(presentation: .named))")
@@ -561,8 +561,8 @@ private struct ColorPalette: View {
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: hovering)
-            .help(color?.name ?? "No Color")
-            .accessibilityLabel(color?.name ?? "No Color")
+            .help(color?.name ?? "Sans couleur")
+            .accessibilityLabel(color?.name ?? "Sans couleur")
         }
     }
 }

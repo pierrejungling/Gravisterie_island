@@ -225,7 +225,7 @@ public struct HomeView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Page \(index + 1) of \(count)")
+                .accessibilityLabel("Page \(index + 1) sur \(count)")
                 .accessibilityAddTraits(index == current ? .isSelected : [])
             }
         }
@@ -234,11 +234,11 @@ public struct HomeView: View {
     /// Nothing to show: no tiles on Home, or their tabs all off.
     private var empty: some View {
         VStack(spacing: 8) {
-            Text(home.tiles.isEmpty ? "Nothing on Home yet" : "Turn on a tab in Settings to see it here")
+            Text(home.tiles.isEmpty ? "L'accueil est vide" : "Active un onglet dans les réglages")
                 .themeFont(.body, size: 12)
                 .foregroundStyle(.themeInk.opacity(0.6))
             if home.editing == nil, !addable.isEmpty {
-                Button("Add Tiles") { edit(.adding) }
+                Button("Ajouter des tuiles") { edit(.adding) }
                     .buttonStyle(.plain)
                     .themeFont(.body, size: 11, weight: .semibold)
                     .padding(.horizontal, 10)
@@ -287,11 +287,11 @@ public struct HomeView: View {
             .onTapGesture { if !editing { activate(tile) } }
             .gesture(dragging(tile, among: page), including: editing ? .all : .subviews)
             .contextMenu { menu(tile) }
-            .help(editing ? "Drag onto another tile to move it there" : "Open \(title)")
+            .help(editing ? "Glisse sur une autre tuile pour la déplacer" : "Ouvrir \(title)")
             .modifier(RunsOnHome(feature: glanced(tile), home: home))
             .accessibilityElement(children: editing ? .ignore : .contain)
             .accessibilityLabel(title)
-            .accessibilityHint(editing ? "Drag onto another tile to move it there." : "")
+            .accessibilityHint(editing ? "Glisse sur une autre tuile pour la déplacer." : "")
             .accessibilityActions { actions(tile) }
             // Each rises 6 pt and fades in, 30 ms after the one before; with Reduce Motion they're
             // just there.
@@ -378,25 +378,25 @@ public struct HomeView: View {
 
     @ViewBuilder private func menu(_ tile: HomeTile) -> some View {
         if home.editing == nil {
-            Button("Edit Home…") { edit(.arranging) }
+            Button("Modifier l'accueil…") { edit(.arranging) }
         } else {
             let shown = self.shown
-            Button("Move Earlier") { step(tile, by: -1) }.disabled(shown.first == tile)
-            Button("Move Later") { step(tile, by: 1) }.disabled(shown.last == tile)
-            Button("Remove from Home") { remove(tile) }
+            Button("Avancer") { step(tile, by: -1) }.disabled(shown.first == tile)
+            Button("Reculer") { step(tile, by: 1) }.disabled(shown.last == tile)
+            Button("Retirer de l'accueil") { remove(tile) }
             Divider()
-            Button("Done") { edit(nil) }
+            Button("Terminé") { edit(nil) }
         }
     }
 
     @ViewBuilder private func actions(_ tile: HomeTile) -> some View {
         if home.editing == nil {
-            Button("Open \(tile.feature.title)") { activate(tile) }
-            Button("Edit Home") { edit(.arranging) }
+            Button("Ouvrir \(tile.feature.title)") { activate(tile) }
+            Button("Modifier l'accueil") { edit(.arranging) }
         } else {
-            Button("Move Earlier") { step(tile, by: -1) }
-            Button("Move Later") { step(tile, by: 1) }
-            Button("Remove from Home") { remove(tile) }
+            Button("Avancer") { step(tile, by: -1) }
+            Button("Reculer") { step(tile, by: 1) }
+            Button("Retirer de l'accueil") { remove(tile) }
         }
     }
 
@@ -413,8 +413,8 @@ public struct HomeView: View {
                 .contentShape(Circle().inset(by: -3))
         }
         .buttonStyle(.plain)
-        .help("Remove \(tile.title) from Home")
-        .accessibilityLabel("Remove \(tile.title) from Home")
+        .help("Retirer \(tile.title) de l'accueil")
+        .accessibilityLabel("Retirer \(tile.title) de l'accueil")
     }
 
     /// The pencil while the pointer is over Home; Add and Done in edit mode; nothing while adding,
@@ -423,7 +423,7 @@ public struct HomeView: View {
         switch home.editing {
         case nil:
             if hovering {
-                cornerButton(help: "Edit Home") {
+                cornerButton(help: "Modifier l'accueil") {
                     ThemeSymbol("pencil").frame(width: 22)
                 } action: {
                     edit(.arranging)
@@ -433,10 +433,10 @@ public struct HomeView: View {
         case .arranging?:
             HStack(spacing: 4) {
                 if !addable.isEmpty {
-                    cornerButton(help: "Add a tile") {
+                    cornerButton(help: "Ajouter une tuile") {
                         HStack(spacing: 3) {
                             ThemeSymbol("plus").imageScale(.small)
-                            Text("Add")
+                            Text("Ajouter")
                         }
                         .padding(.horizontal, 9)
                     } action: {
@@ -446,7 +446,7 @@ public struct HomeView: View {
                 Button {
                     edit(nil)
                 } label: {
-                    Text("Done")
+                    Text("Terminé")
                         .themeFont(.body, size: 11, weight: .semibold)
                         .foregroundStyle(theme.surface.color.color)
                         .padding(.horizontal, 12)
@@ -455,7 +455,7 @@ public struct HomeView: View {
                         .contentShape(controlShape)
                 }
                 .buttonStyle(PressableButtonStyle())
-                .help("Done editing Home")
+                .help("Terminer la modification")
             }
             .fixedSize()
         case .adding?:
@@ -494,13 +494,13 @@ public struct HomeView: View {
                     pickerRow(tile)
                 }
                 .buttonStyle(PressableButtonStyle())
-                .help("Add \(tile.title) to Home")
-                .accessibilityLabel("Add \(tile.title)")
+                .help("Ajouter \(tile.title) à l'accueil")
+                .accessibilityLabel("Ajouter \(tile.title)")
             }
         }
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text("Add a Tile")
+                Text("Ajouter une tuile")
                     .themeFont(.body, size: caps ? 10 : 11, weight: .semibold)
                     .textCase(caps ? .uppercase : nil)
                     .tracking(caps ? 1 : 0)
@@ -516,11 +516,11 @@ public struct HomeView: View {
                         .contentShape(controlShape)
                 }
                 .buttonStyle(PressableButtonStyle())
-                .help("Close")
-                .accessibilityLabel("Close")
+                .help("Fermer")
+                .accessibilityLabel("Fermer")
             }
             if tiles.isEmpty {
-                Text("Every tile is on Home. Turn on more tabs in Settings for more.")
+                Text("Toutes les tuiles sont là. Active d'autres onglets dans les réglages.")
                     .themeFont(.body, size: 12)
                     .foregroundStyle(.themeInk.opacity(0.62))
             } else {
@@ -696,7 +696,7 @@ public struct HomeView: View {
                 musicRow(now)
             }
         } else {
-            notice(.media, "Nothing playing")
+            notice(.media, "Aucune lecture")
         }
     }
 
@@ -776,14 +776,14 @@ public struct HomeView: View {
             } label: {
                 ThemeSymbol(interval ? "gobackward.15" : "backward.fill").frame(width: 24, height: 26)
             }
-            .accessibilityLabel(interval ? "Back 15 seconds" : "Previous track")
+            .accessibilityLabel(interval ? "Reculer de 15 secondes" : "Morceau précédent")
             playButton(now, size: 30)
             Button {
                 media.send(interval ? .skipForward : .nextTrack)
             } label: {
                 ThemeSymbol(interval ? "goforward.15" : "forward.fill").frame(width: 24, height: 26)
             }
-            .accessibilityLabel(interval ? "Forward 15 seconds" : "Next track")
+            .accessibilityLabel(interval ? "Avancer de 15 secondes" : "Morceau suivant")
             progress(now).padding(.leading, 6)
         }
         .themeFont(.body, size: 13)
@@ -807,7 +807,7 @@ public struct HomeView: View {
                 }
                 .contentShape(disc)
         }
-        .accessibilityLabel(now.isPlaying ? "Pause" : "Play")
+        .accessibilityLabel(now.isPlaying ? "Pause" : "Lecture")
     }
 
     /// The time in and left around a bar, or the bar alone when narrow. Once a second while playing.
@@ -841,7 +841,7 @@ public struct HomeView: View {
 
     @ViewBuilder private var event: some View {
         if calendar.access != .granted {
-            notice(.calendar, "Allow access in the Calendar tab")
+            notice(.calendar, "Autorise l'accès dans l'onglet Calendrier")
         } else if let next = nextEvent {
             // "in 18 min" moves on once a minute.
             TimelineView(.everyMinute) { _ in
@@ -864,7 +864,7 @@ public struct HomeView: View {
                 }
             }
         } else {
-            notice(.calendar, "Nothing else today")
+            notice(.calendar, "Plus rien aujourd'hui")
         }
     }
 
@@ -907,9 +907,9 @@ public struct HomeView: View {
 
     /// "Now" once it's started, "in 18 min" within the hour, else when it starts.
     static func when(_ event: DayEvent, now: Date) -> String {
-        guard event.start > now else { return "Now" }
+        guard event.start > now else { return "Maintenant" }
         let minutes = Int((event.start.timeIntervalSince(now) / 60).rounded(.up))
-        return minutes < 60 ? "in \(minutes) min" : event.start.formatted(date: .omitted, time: .shortened)
+        return minutes < 60 ? "dans \(minutes) min" : event.start.formatted(date: .omitted, time: .shortened)
     }
 
     private func joinButton(_ event: DayEvent, labeled: Bool) -> some View {
@@ -917,7 +917,7 @@ public struct HomeView: View {
             calendar.join(event)
         } label: {
             Group {
-                if labeled { ThemeLabel("Join", symbol: "video.fill") } else { ThemeSymbol("video.fill") }
+                if labeled { ThemeLabel("Rejoindre", symbol: "video.fill") } else { ThemeSymbol("video.fill") }
             }
             .themeFont(.body, size: 12, weight: .semibold)
             .foregroundStyle(primary.ink)
@@ -927,8 +927,8 @@ public struct HomeView: View {
             .contentShape(controlShape)
         }
         .buttonStyle(PressableButtonStyle())
-        .help(event.meeting.map { "Join on \($0.service)" } ?? "Join")
-        .accessibilityLabel("Join")
+        .help(event.meeting.map { "Rejoindre sur \($0.service)" } ?? "Rejoindre")
+        .accessibilityLabel("Rejoindre")
     }
 
     // MARK: Tasks
@@ -936,9 +936,9 @@ public struct HomeView: View {
     /// As many tasks as fit, soonest due first, each ticked off in place.
     @ViewBuilder private var taskList: some View {
         if tasks.access != .granted {
-            notice(.tasks, "Allow access in the Tasks tab")
+            notice(.tasks, "Autorise l'accès dans l'onglet Rappels")
         } else if tasks.tasks.isEmpty {
-            notice(.tasks, "Nothing to do")
+            notice(.tasks, "Rien à faire")
         } else {
             ViewThatFits(in: .vertical) {
                 taskStack(5, header: true)
@@ -962,7 +962,7 @@ public struct HomeView: View {
     private var dueSummary: String {
         let now = Date.now
         let due = tasks.tasks.filter { $0.group(now: now) <= .today }.count
-        return due > 0 ? "\(due) due" : "\(tasks.tasks.count) open"
+        return due > 0 ? "\(due) à faire" : "\(tasks.tasks.count) en cours"
     }
 
     private func taskRow(_ task: TaskItem) -> some View {
@@ -975,7 +975,7 @@ public struct HomeView: View {
                 ThemeSymbol("circle").themeFont(.body, size: 13).contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Complete \(task.title)")
+            .accessibilityLabel("Terminer \(task.title)")
             VStack(alignment: .leading, spacing: 1) {
                 Text(task.title).themeFont(.body, size: 12, weight: .medium)
                 if let due = task.due {
@@ -1053,7 +1053,7 @@ public struct HomeView: View {
 
     /// Nothing running: a few lengths to start one with.
     private var timerIdle: some View {
-        let line = Text("Start a timer").themeFont(.body, size: 12).foregroundStyle(secondary).lineLimit(1)
+        let line = Text("Lancer un minuteur").themeFont(.body, size: 12).foregroundStyle(secondary).lineLimit(1)
         let presets = ViewThatFits(in: .horizontal) {
             presetRow(3)
             presetRow(2)
@@ -1088,8 +1088,8 @@ public struct HomeView: View {
                         .contentShape(controlShape)
                 }
                 .buttonStyle(PressableButtonStyle())
-                .help("Start a \(TimerView.length(seconds)) timer")
-                .accessibilityLabel("Start a \(TimerView.spoken(seconds)) timer")
+                .help("Lancer un minuteur de \(TimerView.length(seconds))")
+                .accessibilityLabel("Lancer un minuteur de \(TimerView.spoken(seconds))")
             }
         }
         .lineLimit(1)
@@ -1114,7 +1114,7 @@ public struct HomeView: View {
                 .contentShape(Circle())
         }
         .buttonStyle(PressableButtonStyle())
-        .accessibilityLabel(running ? "Pause timer" : "Resume timer")
+        .accessibilityLabel(running ? "Mettre en pause" : "Reprendre")
     }
 
     // MARK: Prompter
@@ -1123,7 +1123,7 @@ public struct HomeView: View {
     @ViewBuilder private var script: some View {
         let text = prompter.script.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty {
-            notice(.prompter, "No script yet")
+            notice(.prompter, "Aucun script")
         } else {
             let preview = String(text.prefix(400)).replacing(/\s+/, with: " ")
             let words = text.split(whereSeparator: \.isWhitespace).count
@@ -1155,7 +1155,7 @@ public struct HomeView: View {
         } label: {
             HStack(spacing: 4) {
                 ThemeSymbol("play.fill").imageScale(.small)
-                Text(prompter.isReading ? "Resume" : "Start")
+                Text(prompter.isReading ? "Reprendre" : "Démarrer")
             }
             .themeFont(.body, size: 11, weight: .semibold)
             .foregroundStyle(secondary)
@@ -1165,7 +1165,7 @@ public struct HomeView: View {
             .contentShape(controlShape)
         }
         .buttonStyle(PressableButtonStyle())
-        .help("Read it in the prompter")
+        .help("Lire dans le prompteur")
     }
 
     // MARK: Notes
@@ -1195,7 +1195,7 @@ public struct HomeView: View {
             }
             .lineLimit(1)
         } else {
-            notice(.notes, "No notes yet")
+            notice(.notes, "Aucune note")
         }
     }
 
@@ -1205,7 +1205,7 @@ public struct HomeView: View {
     @ViewBuilder private var clipCard: some View {
         let recent = Array(clipboard.items.prefix(3))
         if recent.isEmpty {
-            notice(.clipboard, clipboard.isRecording ? "Nothing copied yet" : "Turn on history in the Clipboard tab")
+            notice(.clipboard, clipboard.isRecording ? "Rien de copié" : "Active l'historique dans le presse-papiers")
         } else {
             ViewThatFits(in: .vertical) {
                 clipStack(recent, header: true)
@@ -1240,8 +1240,8 @@ public struct HomeView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Copy it again")
-        .accessibilityLabel("Copy \(line) again")
+        .help("Recopier")
+        .accessibilityLabel("Recopier \(line)")
     }
 
     /// A copy in one line: its first line of text, the files' names, or what the image is.
@@ -1272,9 +1272,9 @@ public struct HomeView: View {
     @ViewBuilder private var shortcutPads: some View {
         let favorites = shortcuts.favorites
         if shortcuts.status == .unavailable {
-            notice(.shortcuts, "Shortcuts can't run on this Mac")
+            notice(.shortcuts, "Les raccourcis ne fonctionnent pas sur ce Mac")
         } else if favorites.isEmpty {
-            notice(.shortcuts, shortcuts.status == .loading ? "Loading…" : "Pick favorites in the Shortcuts tab")
+            notice(.shortcuts, shortcuts.status == .loading ? "Chargement…" : "Choisis des favoris dans l'onglet Raccourcis")
         } else {
             ViewThatFits(in: .vertical) {
                 padGrid(favorites, header: true)
@@ -1318,8 +1318,8 @@ public struct HomeView: View {
         }
         .buttonStyle(PressableButtonStyle())
         .disabled(running)
-        .help("Run \(name)")
-        .accessibilityLabel(running ? "\(name), running" : "Run \(name)")
+        .help("Lancer \(name)")
+        .accessibilityLabel(running ? "\(name), en cours" : "Lancer \(name)")
     }
 }
 

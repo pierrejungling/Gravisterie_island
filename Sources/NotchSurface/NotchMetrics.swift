@@ -15,7 +15,9 @@ struct NotchMetrics: Equatable {
     var centerX: CGFloat
 
     static let flare: CGFloat = 6  // the outline's flared top corners, which meet the screen edge
-    static let pill = CGSize(width: 180, height: 26)  // resting shape on a notchless display
+    static let pill = CGSize(width: 80, height: 24)  // resting shape on a notchless display
+    static let pillLevelWidth: CGFloat = 180  // the pill grown around a level, such as the volume
+    static let pillMaxWidth: CGFloat = 400  // the most the pill grows around a live activity
     static let pillInset: CGFloat = 3  // gap above the floating pill
     static let hoverGrowth = CGSize(width: 12, height: 4)  // hover feedback
     static let activityWing: CGFloat = 120  // the most a live activity's row reaches past each side of the notch
@@ -96,15 +98,17 @@ struct NotchMetrics: Equatable {
             // A level (volume, battery) keeps to the notch's width: one row under the camera housing,
             // or inside the pill.
             notch == nil
-                ? housing
+                ? CGSize(width: Self.pillLevelWidth, height: housing.height)
                 : CGSize(width: housing.width + Self.hoverGrowth.width, height: housing.height + Self.meterDepth)
         case .transient(let activity):
             // Its symbol and title side by side, in a row under the camera housing or inside the pill:
             // as wide as the notch, wider for a long title, up to a ceiling.
             CGSize(
-                width: min(
-                    max(housing.width + (notch == nil ? 0 : Self.hoverGrowth.width), Self.rowWidth(for: activity)),
-                    housing.width + Self.activityWing * 2),
+                width: notch == nil
+                    ? min(max(housing.width, Self.rowWidth(for: activity)), Self.pillMaxWidth)
+                    : min(
+                        max(housing.width + Self.hoverGrowth.width, Self.rowWidth(for: activity)),
+                        housing.width + Self.activityWing * 2),
                 height: notch == nil ? housing.height : housing.height + Self.meterDepth)
         case .expanded, .pinned, .focused:
             expandedSize(expanded)
@@ -119,7 +123,7 @@ struct NotchMetrics: Equatable {
         let growth = state.presentation == .hoverArmed ? Self.hoverGrowth : .zero
         let width =
             notch == nil
-            ? min(max(housing.width, Self.rowWidth(for: resting)), housing.width + Self.activityWing * 2)
+            ? min(max(housing.width, Self.rowWidth(for: resting)), Self.pillMaxWidth)
             : housing.width + Self.tab(for: resting)
         return CGSize(width: width + growth.width, height: housing.height + growth.height)
     }
@@ -145,7 +149,8 @@ struct NotchMetrics: Equatable {
             : NSImage(systemSymbolName: activity.symbol, accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(pointSize: 12, weight: .semibold))?.size.width
         let width = (text as NSString).size(withAttributes: [.font: font]).width
-        return ((symbol ?? 16) + labelSpacing + width).rounded(.up)
+        // Measured in the system font; themes may draw wider faces and icons, so leave them room.
+        return ((symbol ?? 16) + labelSpacing + width * 1.1).rounded(.up) + 4
     }
 
     /// A one-shot activity's row: its label with room at either end.
@@ -178,6 +183,7 @@ struct NotchMetrics: Equatable {
         let largest = [
             size(for: .hoverArmed),
             CGSize(width: housing.width + Self.activityWing * 2, height: housing.height + Self.meterDepth),
+            CGSize(width: Self.pillMaxWidth, height: housing.height),
             // An ongoing tab reaches out on one side, so it needs that much room on both.
             CGSize(width: housing.width + Self.ongoingTab * 2, height: housing.height),
             size(for: .expanded(tab: .media), expanded: NotchPreferences.maximumExpandedSize),

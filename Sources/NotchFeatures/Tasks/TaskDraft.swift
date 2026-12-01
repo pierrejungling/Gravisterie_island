@@ -32,10 +32,10 @@ public enum TaskPriority: Int, CaseIterable, Comparable, Hashable, Sendable {
 
     public var name: String {
         switch self {
-        case .none: "None"
-        case .low: "Low"
-        case .medium: "Medium"
-        case .high: "High"
+        case .none: "Aucune"
+        case .low: "Basse"
+        case .medium: "Moyenne"
+        case .high: "Haute"
         }
     }
 
@@ -51,10 +51,10 @@ public enum TaskRepeat: String, CaseIterable, Hashable, Sendable {
 
     public var name: String {
         switch self {
-        case .daily: "Every day"
-        case .weekly: "Every week"
-        case .monthly: "Every month"
-        case .yearly: "Every year"
+        case .daily: "Chaque jour"
+        case .weekly: "Chaque semaine"
+        case .monthly: "Chaque mois"
+        case .yearly: "Chaque année"
         }
     }
 }
@@ -79,7 +79,9 @@ public struct TaskDraft: Equatable, Sendable {
     public var hasDetails: Bool { due != nil || priority != .none || list != nil || repeats != nil }
 
     // Words a date phrase leaves dangling at the end of a title: "Pay rent on" from "Pay rent on friday".
-    private static let dangling: Set<String> = ["at", "on", "by", "due", "for", "from", "in", "@", "-", ",", "–"]
+    private static let dangling: Set<String> = [
+        "at", "on", "by", "due", "for", "from", "in", "@", "-", ",", "–", "à", "le", "pour", "dans",
+    ]
     // A date phrase that names a time of day, as opposed to only a day.
     private static let timePattern =
         #"\d\s*(am|pm|a\.m\.|p\.m\.)|\d:\d\d|\b(noon|midnight|morning|afternoon|evening|tonight)\b|\bat\s+\d"#
@@ -89,7 +91,7 @@ public struct TaskDraft: Equatable, Sendable {
     public static func parse(_ text: String, now: Date = .now, calendar: Calendar = .current) -> TaskDraft {
         var draft = TaskDraft(title: "")
         var words: [String] = []
-        for word in text.split(whereSeparator: \.isWhitespace).map(String.init) {
+        for word in FrenchInput.normalize(text).split(whereSeparator: \.isWhitespace).map(String.init) {
             if draft.priority == .none, word.count <= 3, word.allSatisfy({ $0 == "!" }) {
                 draft.priority = TaskPriority(rawValue: word.count) ?? TaskPriority.none
             } else if draft.list == nil, word.count > 1, word.hasPrefix("#") {
@@ -123,7 +125,9 @@ public struct TaskDraft: Equatable, Sendable {
         if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue) {
             let string = rest as NSString
             let whole = NSRange(location: 0, length: string.length)
-            if let match = detector.firstMatch(in: rest, options: [], range: whole), let date = match.date {
+            if let match = detector.firstMatch(in: FrenchInput.maskingMeals(rest), options: [], range: whole),
+                let date = match.date
+            {
                 let phrase = string.substring(with: match.range)
                 draft.hasTime = phrase.range(of: timePattern, options: [.regularExpression, .caseInsensitive]) != nil
                 draft.due = draft.hasTime ? date : calendar.startOfDay(for: date)
@@ -152,12 +156,12 @@ public enum TaskGroup: Int, CaseIterable, Comparable, Hashable, Sendable {
 
     public var title: String {
         switch self {
-        case .overdue: "Overdue"
-        case .today: "Today"
-        case .tomorrow: "Tomorrow"
-        case .thisWeek: "Next 7 Days"
-        case .later: "Later"
-        case .someday: "No Date"
+        case .overdue: "En retard"
+        case .today: "Aujourd'hui"
+        case .tomorrow: "Demain"
+        case .thisWeek: "7 prochains jours"
+        case .later: "Plus tard"
+        case .someday: "Sans date"
         }
     }
 
@@ -192,9 +196,9 @@ public enum DueLabel {
         let offset = calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: due)).day ?? 0
         let day: String =
             switch offset {
-            case 0: "Today"
-            case 1: "Tomorrow"
-            case -1: "Yesterday"
+            case 0: "Aujourd'hui"
+            case 1: "Demain"
+            case -1: "Hier"
             case 2..<7: due.formatted(.dateTime.weekday(.wide))
             default:
                 calendar.component(.year, from: due) == calendar.component(.year, from: now)
@@ -219,7 +223,7 @@ public struct EventDraft: Equatable, Sendable {
     public static func parse(_ text: String, defaultDuration: TimeInterval = 3600, calendar: Calendar = .current)
         -> EventDraft?
     {
-        var rest = text
+        var rest = FrenchInput.normalize(text)
         var duration: TimeInterval?
         if let match = rest.range(of: durationPattern, options: [.regularExpression, .caseInsensitive]) {
             let phrase = rest[match].lowercased()
@@ -235,7 +239,8 @@ public struct EventDraft: Equatable, Sendable {
         }
         let string = rest as NSString
         guard
-            let match = detector.firstMatch(in: rest, options: [], range: NSRange(location: 0, length: string.length)),
+            let match = detector.firstMatch(
+                in: FrenchInput.maskingMeals(rest), options: [], range: NSRange(location: 0, length: string.length)),
             let date = match.date
         else { return nil }
         let phrase = string.substring(with: match.range)
@@ -243,12 +248,12 @@ public struct EventDraft: Equatable, Sendable {
         let hasTime = phrase.range(of: timePattern, options: [.regularExpression, .caseInsensitive]) != nil
         rest = string.replacingCharacters(in: match.range, with: " ")
         var titleWords = rest.split(whereSeparator: \.isWhitespace).map(String.init)
-        let dangling: Set<String> = ["at", "on", "from", "in", "@", "-", ",", "–"]
+        let dangling: Set<String> = ["at", "on", "from", "in", "@", "-", ",", "–", "à", "le", "pour", "dans"]
         while let last = titleWords.last, dangling.contains(last.lowercased()) { titleWords.removeLast() }
         let title = titleWords.joined(separator: " ")
         let detected = match.duration > 0 ? match.duration : nil
         return EventDraft(
-            title: title.isEmpty ? "New Event" : title,
+            title: title.isEmpty ? "Nouvel événement" : title,
             start: hasTime ? date : calendar.startOfDay(for: date),
             duration: hasTime ? (duration ?? detected ?? defaultDuration) : 86_400,
             isAllDay: !hasTime)

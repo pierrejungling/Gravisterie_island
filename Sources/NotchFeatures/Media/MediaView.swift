@@ -196,8 +196,8 @@ struct MediaView: View {
             .animation(.easeInOut(duration: 0.16), value: media.artwork)
         }
         .buttonStyle(PressableButtonStyle())
-        .help("Open the player")
-        .accessibilityLabel("Open the player")
+        .help("Ouvrir le lecteur")
+        .accessibilityLabel("Ouvrir le lecteur")
     }
 
     /// The track in the theme's display face, the artist and album under it, then the app it plays
@@ -254,13 +254,13 @@ struct MediaView: View {
     @ViewBuilder private var panelChips: some View {
         if let player = media.scriptedPlayer {
             let spotify = player == .spotify
-            panelChip(spotify ? "History" : "Up next", help: spotify ? "Recently played" : "Up next") { show(.list) }
+            panelChip(spotify ? "Historique" : "À suivre", help: spotify ? "Écoutés récemment" : "À suivre") { show(.list) }
         }
         if media.lyrics != nil {
-            panelChip("Lyrics", help: "Lyrics") { show(.lyrics) }
+            panelChip("Paroles", help: "Paroles") { show(.lyrics) }
         }
         if media.outputControl != nil {
-            panelChip("Output", help: "Output and volume") { show(.output) }
+            panelChip("Sortie", help: "Sortie et volume") { show(.output) }
         }
     }
 
@@ -283,18 +283,18 @@ struct MediaView: View {
             smallButton(media.scriptedPlayer == .spotify ? "clock.arrow.circlepath" : "list.bullet", size: 11.5) {
                 show(.list)
             }
-            .help(media.scriptedPlayer == .spotify ? "Recently played" : "Up next")
-            .accessibilityLabel(media.scriptedPlayer == .spotify ? "Recently played" : "Up next")
+            .help(media.scriptedPlayer == .spotify ? "Écoutés récemment" : "À suivre")
+            .accessibilityLabel(media.scriptedPlayer == .spotify ? "Écoutés récemment" : "À suivre")
         }
         if media.lyrics != nil {
             smallButton("quote.bubble", size: 11.5) { show(.lyrics) }
-                .help("Lyrics")
-                .accessibilityLabel("Lyrics")
+                .help("Paroles")
+                .accessibilityLabel("Paroles")
         }
         if media.outputControl != nil {
             smallButton("airplayaudio", size: 11.5) { show(.output) }
-                .help("Output and volume")
-                .accessibilityLabel("Output and volume")
+                .help("Sortie et volume")
+                .accessibilityLabel("Sortie et volume")
         }
     }
 
@@ -368,7 +368,7 @@ struct MediaView: View {
                 ThemeSymbol(interval ? "gobackward.15" : "backward.fill")
                     .symbolEffect(.bounce.down, value: backTaps)
             }
-            .accessibilityLabel(interval ? "Back 15 seconds" : "Previous track")
+            .accessibilityLabel(interval ? "Reculer de 15 secondes" : "Morceau précédent")
             Button {
                 media.send(.togglePlayPause)
             } label: {
@@ -382,7 +382,7 @@ struct MediaView: View {
                     .frame(width: 40, height: 40)
                     .background(tint, in: Circle())
             }
-            .accessibilityLabel(now.isPlaying ? "Pause" : "Play")
+            .accessibilityLabel(now.isPlaying ? "Pause" : "Lecture")
             Button {
                 forwardTaps += 1
                 media.send(interval ? .skipForward : .nextTrack)
@@ -390,7 +390,7 @@ struct MediaView: View {
                 ThemeSymbol(interval ? "goforward.15" : "forward.fill")
                     .symbolEffect(.bounce.down, value: forwardTaps)
             }
-            .accessibilityLabel(interval ? "Forward 15 seconds" : "Next track")
+            .accessibilityLabel(interval ? "Avancer de 15 secondes" : "Morceau suivant")
             if modes { repeatButton(size: 13) }
         }
         .themeFont(.body, size: 17, weight: .semibold)
@@ -402,23 +402,23 @@ struct MediaView: View {
     private func shuffleButton(size: CGFloat) -> some View {
         let on = media.shuffle == true
         return smallButton("shuffle", size: size, lit: on, action: media.toggleShuffle)
-            .help(on ? "Shuffle is on" : "Shuffle")
-            .accessibilityLabel("Shuffle")
-            .accessibilityValue(on ? "On" : "Off")
+            .help(on ? "Aléatoire activé" : "Aléatoire")
+            .accessibilityLabel("Aléatoire")
+            .accessibilityValue(on ? "Activé" : "Désactivé")
     }
 
     private func repeatButton(size: CGFloat) -> some View {
         let mode = media.repeatMode ?? .off
         let (help, value) =
             switch mode {
-            case .off: ("Repeat", "Off")
-            case .all: ("Repeating all", "All")
-            case .one: ("Repeating this track", "One")
+            case .off: ("Répéter", "Désactivé")
+            case .all: ("Repeating all", "Tout")
+            case .one: ("Repeating this track", "Un")
             }
         let symbol = mode == .one ? "repeat.1" : "repeat"
         return smallButton(symbol, size: size, lit: mode != .off, action: media.cycleRepeat)
             .help(help)
-            .accessibilityLabel("Repeat")
+            .accessibilityLabel("Répéter")
             .accessibilityValue(value)
     }
 
@@ -492,8 +492,8 @@ struct MediaView: View {
                 .fixedSize()
         }
         .buttonStyle(PressableButtonStyle())
-        .help("Open the player")
-        .accessibilityLabel("Open the player")
+        .help("Ouvrir le lecteur")
+        .accessibilityLabel("Ouvrir le lecteur")
     }
 
     /// About square in a monospaced face, whose cells are about twice as tall as wide.
@@ -546,13 +546,13 @@ struct MediaView: View {
     @ViewBuilder private var terminalPanelButtons: some View {
         if let player = media.scriptedPlayer {
             let spotify = player == .spotify
-            bracket(spotify ? "history" : "up next", label: spotify ? "Recently played" : "Up next") { show(.list) }
+            bracket(spotify ? "history" : "up next", label: spotify ? "Écoutés récemment" : "À suivre") { show(.list) }
         }
         if media.lyrics != nil {
-            bracket("lyrics", label: "Lyrics") { show(.lyrics) }
+            bracket("lyrics", label: "Paroles") { show(.lyrics) }
         }
         if media.outputControl != nil {
-            bracket("output", label: "Output and volume") { show(.output) }
+            bracket("output", label: "Sortie et volume") { show(.output) }
         }
     }
 
@@ -562,22 +562,22 @@ struct MediaView: View {
         let repeatMode = media.repeatMode ?? .off
         return HStack(spacing: 8) {
             if media.hasModes {
-                bracket("shuffle", label: "Shuffle", lit: media.shuffle == true, action: media.toggleShuffle)
+                bracket("shuffle", label: "Aléatoire", lit: media.shuffle == true, action: media.toggleShuffle)
             }
             Spacer(minLength: 0)
-            bracket(interval ? "-15s" : "prev", label: interval ? "Back 15 seconds" : "Previous track") {
+            bracket(interval ? "-15s" : "prev", label: interval ? "Reculer de 15 secondes" : "Morceau précédent") {
                 media.send(interval ? .skipBackward : .previousTrack)
             }
-            bracket(now.isPlaying ? "PAUSE" : "PLAY", label: now.isPlaying ? "Pause" : "Play", inverted: true) {
+            bracket(now.isPlaying ? "PAUSE" : "PLAY", label: now.isPlaying ? "Pause" : "Lecture", inverted: true) {
                 media.send(.togglePlayPause)
             }
-            bracket(interval ? "+15s" : "next", label: interval ? "Forward 15 seconds" : "Next track") {
+            bracket(interval ? "+15s" : "next", label: interval ? "Avancer de 15 secondes" : "Morceau suivant") {
                 media.send(interval ? .skipForward : .nextTrack)
             }
             Spacer(minLength: 0)
             if media.hasModes {
                 bracket(
-                    repeatMode == .one ? "repeat 1" : "repeat", label: "Repeat", lit: repeatMode != .off,
+                    repeatMode == .one ? "repeat 1" : "repeat", label: "Répéter", lit: repeatMode != .off,
                     action: media.cycleRepeat)
             }
         }
@@ -681,13 +681,13 @@ struct MediaView: View {
     @ViewBuilder private var hifiPanelButtons: some View {
         if let player = media.scriptedPlayer {
             let spotify = player == .spotify
-            displayWord(spotify ? "History" : "Next", label: spotify ? "Recently played" : "Up next") { show(.list) }
+            displayWord(spotify ? "Historique" : "Next", label: spotify ? "Écoutés récemment" : "À suivre") { show(.list) }
         }
         if media.lyrics != nil {
-            displayWord("Lyrics", label: "Lyrics") { show(.lyrics) }
+            displayWord("Paroles", label: "Paroles") { show(.lyrics) }
         }
         if media.outputControl != nil {
-            displayWord("Out", label: "Output and volume") { show(.output) }
+            displayWord("Out", label: "Sortie et volume") { show(.output) }
         }
     }
 
@@ -706,26 +706,26 @@ struct MediaView: View {
         let interval = now.skipsByInterval
         let repeatMode = media.repeatMode ?? .off
         return HStack(spacing: 8) {
-            key(width: 56, label: interval ? "Back 15 seconds" : "Previous track") {
+            key(width: 56, label: interval ? "Reculer de 15 secondes" : "Morceau précédent") {
                 media.send(interval ? .skipBackward : .previousTrack)
             } face: {
                 ThemeSymbol(interval ? "gobackward.15" : "backward.fill")
             }
-            key(width: 76, pressed: now.isPlaying, led: now.isPlaying, label: now.isPlaying ? "Pause" : "Play") {
+            key(width: 76, pressed: now.isPlaying, led: now.isPlaying, label: now.isPlaying ? "Pause" : "Lecture") {
                 media.send(.togglePlayPause)
             } face: {
                 ThemeSymbol(now.isPlaying ? "pause.fill" : "play.fill")
             }
-            key(width: 56, label: interval ? "Forward 15 seconds" : "Next track") {
+            key(width: 56, label: interval ? "Avancer de 15 secondes" : "Morceau suivant") {
                 media.send(interval ? .skipForward : .nextTrack)
             } face: {
                 ThemeSymbol(interval ? "goforward.15" : "forward.fill")
             }
             if modes {
-                key(width: 70, led: media.shuffle == true, label: "Shuffle", action: media.toggleShuffle) {
+                key(width: 70, led: media.shuffle == true, label: "Aléatoire", action: media.toggleShuffle) {
                     Text("SHUFFLE")
                 }
-                key(width: 70, led: repeatMode != .off, label: "Repeat", action: media.cycleRepeat) {
+                key(width: 70, led: repeatMode != .off, label: "Répéter", action: media.cycleRepeat) {
                     Text(repeatMode == .one ? "REPEAT 1" : "REPEAT")
                 }
             }
@@ -782,8 +782,8 @@ struct MediaView: View {
                         .themePlatter(0.1, in: Circle())
                 }
                 .buttonStyle(PressableButtonStyle())
-                .help("Back to the player")
-                .accessibilityLabel("Back to the player")
+                .help("Retour au lecteur")
+                .accessibilityLabel("Retour au lecteur")
                 VStack(alignment: .leading, spacing: 0) {
                     Text(title(of: panel)).themeFont(.body, size: 12, weight: .semibold)
                     Text(now.title).themeFont(.body, size: 10.5).foregroundStyle(.themeInk.opacity(0.5))
@@ -805,13 +805,13 @@ struct MediaView: View {
     private func title(of panel: Panel) -> String {
         switch panel {
         case .list:
-            guard media.scriptedPlayer == .music else { return "Recently Played" }
+            guard media.scriptedPlayer == .music else { return "Écoutés récemment" }
             let playlist = media.queue?.title ?? ""
-            if playlist.isEmpty { return "Up Next" }
+            if playlist.isEmpty { return "À suivre" }
             // Shuffled, Music still lists the playlist in its own order, not the order it plays in.
             return media.shuffle == true ? "From \(playlist)" : "Up Next from \(playlist)"
-        case .lyrics: return "Lyrics"
-        case .output: return "Output"
+        case .lyrics: return "Paroles"
+        case .output: return "Sortie"
         }
     }
 
@@ -845,7 +845,7 @@ struct MediaView: View {
             return "Spotify keeps its queue to itself. Tracks you play show up here, to play again."
         }
         return queue.title.isEmpty
-            ? "Music doesn't share what plays next from here." : "Nothing plays after this in \(queue.title)."
+            ? "Music doesn't share what plays next from here." : "Rien après ce morceau dans \(queue.title)."
     }
 
     private var lyricsText: some View {
@@ -894,11 +894,11 @@ struct MediaView: View {
                     .frame(width: 46, height: 46)
                     .themePlatter(0.08, in: Circle())
             }
-            Text("Nothing playing").themeFont(.body, .headline)
+            Text("Aucune lecture").themeFont(.body, .headline)
             Text(
                 media.source == .adapter
-                    ? "Play something in Music, Spotify, a browser, or any app that reports what it's playing."
-                    : "Play something in Music or Spotify."
+                    ? "Lance une lecture dans Musique, Spotify, un navigateur ou une autre app."
+                    : "Lance une lecture dans Musique ou Spotify."
             )
             .themeFont(.body, .caption)
             .foregroundStyle(.themeInk.opacity(0.55))

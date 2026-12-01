@@ -25,7 +25,7 @@ public struct DayEvent: Identifiable, Hashable, Sendable {
 
     init(_ event: EKEvent) {
         id = Self.id(for: event)
-        title = event.title ?? "Untitled"
+        title = event.title ?? "Sans titre"
         start = event.startDate
         end = event.endDate
         isAllDay = event.isAllDay
@@ -107,6 +107,9 @@ public final class CalendarFeature: NotchFeature {
     /// A short confirmation or problem after adding an event. Clears itself.
     public private(set) var notice: String?
     /// Per-feature setting: include all-day events.
+    public var newEventCalendarID: String? {
+        didSet { defaults.set(newEventCalendarID, forKey: Self.newEventCalendarKey) }
+    }
     public var showsAllDay: Bool {
         didSet {
             defaults.set(showsAllDay, forKey: Self.allDayKey)
@@ -142,6 +145,7 @@ public final class CalendarFeature: NotchFeature {
     /// How far ahead the next meeting is looked for; the countdown looks again when this runs out.
     static let horizon: TimeInterval = 24 * 3600
     private static let allDayKey = "calendar.showsAllDay"
+    private static let newEventCalendarKey = "calendar.newEventCalendarID"
     private static let showsTasksKey = "calendar.showsTasks"
     private static let countdownKey = "calendar.countsDownToMeetings"
     @ObservationIgnored private let eventStore: EventStore
@@ -158,6 +162,7 @@ public final class CalendarFeature: NotchFeature {
         self.eventStore = eventStore
         self.defaults = defaults
         showsAllDay = defaults.object(forKey: Self.allDayKey) as? Bool ?? true
+        newEventCalendarID = defaults.string(forKey: Self.newEventCalendarKey)
         showsTasks = defaults.object(forKey: Self.showsTasksKey) as? Bool ?? true
         countsDownToMeetings = defaults.object(forKey: Self.countdownKey) as? Bool ?? true
     }
@@ -196,12 +201,16 @@ public final class CalendarFeature: NotchFeature {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, access == .granted else { return false }
         guard let draft = Self.draft(text, on: day) else {
-            show(notice: "Add when it happens, like \u{201C}tomorrow 1pm\u{201D}")
+            show(notice: "Indique quand, par ex. « demain 13h »")
             return false
         }
         let store = eventStore.store
-        guard let calendar = store.defaultCalendarForNewEvents else {
-            show(notice: "No calendar to add the event to")
+        let picked = newEventCalendarID.flatMap(store.calendar(withIdentifier:))
+        guard
+            let calendar = picked.flatMap({ $0.allowsContentModifications ? $0 : nil })
+                ?? store.defaultCalendarForNewEvents
+        else {
+            show(notice: "Aucun calendrier disponible")
             return false
         }
         let event = EKEvent(eventStore: store)
@@ -214,22 +223,46 @@ public final class CalendarFeature: NotchFeature {
             try store.save(event, span: .thisEvent, commit: true)
         } catch {
             Log.features.error("Couldn't add an event: \(error.localizedDescription, privacy: .public)")
-            show(notice: "Couldn't add the event")
+            show(notice: "Impossible d'ajouter l'événement")
             return false
         }
         let when = DueLabel.text(for: draft.start, hasTime: !draft.isAllDay)
-        show(notice: "Added \u{201C}\(draft.title)\u{201D}, \(when)")
+        show(notice: "« \(draft.title) » ajouté, \(when)")
         reload()
         return true
     }
 
+    /// The calendars that take new events, by account then name.
+    public var writableCalendars: [CalendarChoice] {
+        guard access == .granted else { return [] }
+        return eventStore.store.calendars(for: .event)
+            .filter(\.allowsContentModifications)
+            .map(CalendarChoice.init)
+            .sorted(by: CalendarChoice.order)
+    }
+
+    /// Where a new event goes: the calendar picked in the tab, else Calendar's default.
+    public var newEventCalendar: CalendarChoice? {
+        let all = writableCalendars
+        let fallback = eventStore.store.defaultCalendarForNewEvents?.calendarIdentifier
+        return all.first { $0.id == newEventCalendarID } ?? all.first { $0.id == fallback }
+    }
+
+    /// The calendar an event is in.
+    func calendarID(of event: DayEvent) -> String? { stored(event)?.calendar?.calendarIdentifier }
+
     /// Renames or moves an event of yours: only this occurrence, for a repeating one. An all-day
     /// event keeps its days. Returns whether it was saved.
     @discardableResult
-    public func update(_ event: DayEvent, title: String, start: Date, end: Date) -> Bool {
+    public func update(_ event: DayEvent, title: String, start: Date, end: Date, calendarID: String? = nil) -> Bool {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, event.isAllDay || end > start, let stored = stored(event) else { return false }
         stored.title = title
+        if let calendar = calendarID.flatMap(eventStore.store.calendar(withIdentifier:)),
+            calendar.allowsContentModifications
+        {
+            stored.calendar = calendar
+        }
         if !event.isAllDay {
             stored.startDate = start
             stored.endDate = end
@@ -238,7 +271,7 @@ public final class CalendarFeature: NotchFeature {
             try eventStore.store.save(stored, span: .thisEvent, commit: true)
         } catch {
             Log.features.error("Couldn't change an event: \(error.localizedDescription, privacy: .public)")
-            show(notice: "Couldn't change the event")
+            show(notice: "Impossible de modifier l'événement")
             return false
         }
         reload()
@@ -253,11 +286,11 @@ public final class CalendarFeature: NotchFeature {
             try eventStore.store.remove(stored, span: .thisEvent, commit: true)
         } catch {
             Log.features.error("Couldn't delete an event: \(error.localizedDescription, privacy: .public)")
-            show(notice: "Couldn't delete the event")
+            show(notice: "Impossible de supprimer l'événement")
             return
         }
         weekEvents = weekEvents.mapValues { $0.filter { $0.id != event.id } }
-        show(notice: "Deleted \u{201C}\(event.title)\u{201D}")
+        show(notice: "« \(event.title) » supprimé")
         watchMeetings()
     }
 
@@ -441,6 +474,7 @@ public final class CalendarFeature: NotchFeature {
 
     /// The event `text` describes. With a time but no day ("Lunch 1pm"), it's on `day`.
     static func draft(_ text: String, on day: Date, calendar: Calendar = .current) -> EventDraft? {
+        let text = FrenchInput.normalize(text)
         guard var draft = EventDraft.parse(text, calendar: calendar) else { return nil }
         let dayless = text.replacingOccurrences(
             of: timeOfDay, with: " ", options: [.regularExpression, .caseInsensitive])
@@ -497,7 +531,7 @@ public final class CalendarFeature: NotchFeature {
         onActivity?(Activity(feature: .calendar, symbol: "video.fill", title: meeting.title, duration: .seconds(4)))
         onOngoing?(
             Activity(
-                feature: .calendar, symbol: "video.fill", title: "\(meeting.title) starts in", duration: .zero,
+                feature: .calendar, symbol: "video.fill", title: "\(meeting.title) dans", duration: .zero,
                 countdown: meeting.start))
     }
 }

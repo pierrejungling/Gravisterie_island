@@ -17,14 +17,14 @@ struct ShortcutsView: View {
         case .unavailable:
             FeatureUnavailableView(
                 symbol: "square.stack.3d.up.slash",
-                title: "Shortcuts unavailable",
-                message: "The shortcuts command didn't respond on this Mac.")
+                title: "Raccourcis indisponibles",
+                message: "La commande Raccourcis n'a pas répondu.")
         case .ready where shortcuts.visible.isEmpty:
             FeatureUnavailableView(
                 symbol: "square.stack.3d.up",
-                title: "No shortcuts to show",
-                message: "Shortcuts you make in the Shortcuts app show up here.",
-                action: (label: "Open Shortcuts", perform: shortcuts.openShortcutsApp))
+                title: "Aucun raccourci",
+                message: "Les raccourcis créés dans l'app Raccourcis apparaissent ici.",
+                action: (label: "Ouvrir Raccourcis", perform: shortcuts.openShortcutsApp))
         case .ready:
             HStack(spacing: 12) {
                 pads.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -85,16 +85,16 @@ struct ShortcutsView: View {
         return HStack(spacing: 6) {
             // The smallest notch says it in a word.
             ViewThatFits(in: .horizontal) {
-                title(listing ? "All shortcuts" : "Recent runs")
-                title(listing ? "All" : "Runs")
+                title(listing ? "Tous les raccourcis" : "Exécutions récentes")
+                title(listing ? "Tout" : "Runs")
             }
             Spacer(minLength: 4)
             if !listing {
-                chip("All", help: "Every shortcut") { showsAll = true }
-                chip("Clear", help: "Clear the finished runs", action: shortcuts.clearLog)
+                chip("Tout", help: "Tous les raccourcis") { showsAll = true }
+                chip("Effacer", help: "Effacer les exécutions terminées", action: shortcuts.clearLog)
                     .disabled(shortcuts.log.allSatisfy { $0.outcome == .running })
             } else if !shortcuts.log.isEmpty {
-                chip("Recent", help: "The recent runs") { showsAll = false }
+                chip("Récents", help: "Les exécutions récentes") { showsAll = false }
             }
         }
         .frame(height: 20)
@@ -224,16 +224,16 @@ private struct Pad: View {
         .contextMenu {
             let others = shortcuts.visible.filter { !shortcuts.favorites.contains($0) }
             if !others.isEmpty {
-                Menu("Replace With") {
+                Menu("Remplacer par") {
                     ForEach(others, id: \.self) { other in
                         Button(other) { shortcuts.replace(name, with: other) }
                     }
                 }
             }
-            Button("Unpin") { shortcuts.unpin(name) }
+            Button("Détacher") { shortcuts.unpin(name) }
         }
-        .help("Run \(name)")
-        .accessibilityLabel(running ? "\(name), running" : "Run \(name)")
+        .help("Lancer \(name)")
+        .accessibilityLabel(running ? "\(name), en cours" : "Lancer \(name)")
     }
 
     private func content(_ look: ShortcutsLook, disc: CGFloat, size: CGFloat, last: Bool) -> some View {
@@ -274,7 +274,7 @@ private struct Pad: View {
     private var detail: String? {
         guard let run = shortcuts.lastRun(of: name) else { return nil }
         switch run.outcome {
-        case .running: return "Running"
+        case .running: return "En cours"
         case .failed: return "Failed \(run.clock)"
         case .done, .stopped: return "Ran \(run.clock)"
         }
@@ -359,7 +359,7 @@ private struct EmptyPad: View {
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .help("Pin a favorite here")
-            .accessibilityLabel("Pin a favorite")
+            .accessibilityLabel("Épingler un favori")
         }
     }
 }
@@ -399,11 +399,11 @@ private enum RunKind {
 
     var word: String {
         switch self {
-        case .running: "Running"
-        case .done: "Done"
-        case .failed: "Failed"
+        case .running: "En cours"
+        case .done: "Terminé"
+        case .failed: "Échec"
         case .stopped: "Stopped"
-        case .copied: "Output copied"
+        case .copied: "Résultat copié"
         }
     }
 
@@ -497,8 +497,8 @@ private struct LogRow: View {
             }
         }
         .contextMenu {
-            if run.output != nil { Button("Copy Output") { shortcuts.copyOutput(of: run.id) } }
-            Button("Run Again") { shortcuts.run(run.name) }.disabled(shortcuts.running.contains(run.name))
+            if run.output != nil { Button("Copier le résultat") { shortcuts.copyOutput(of: run.id) } }
+            Button("Relancer") { shortcuts.run(run.name) }.disabled(shortcuts.running.contains(run.name))
         }
     }
 
@@ -590,13 +590,13 @@ private struct LogRow: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .help("Stop")
+            .help("Arrêter")
             .accessibilityLabel("Stop \(run.name)")
         case .failed:
             Button {
                 shortcuts.run(run.name)
             } label: {
-                Text("Retry")
+                Text("Réessayer")
                     .themeFont(.body, size: 10, weight: .semibold)
                     .padding(.horizontal, 8)
                     .frame(height: 20)
@@ -680,12 +680,12 @@ private struct ListRow: View {
         .onHover { hovering = $0 }
         .contextMenu {
             if favorite {
-                Button("Unpin from Favorites") { shortcuts.unpin(name) }
+                Button("Retirer des favoris") { shortcuts.unpin(name) }
             } else {
-                Button("Pin to Favorites") { shortcuts.pin(name) }
+                Button("Épingler aux favoris") { shortcuts.pin(name) }
                     .disabled(shortcuts.favorites.count >= ShortcutsFeature.favoriteCount)
             }
         }
-        .accessibilityLabel(running ? "\(name), running" : "Run \(name)")
+        .accessibilityLabel(running ? "\(name), en cours" : "Lancer \(name)")
     }
 }

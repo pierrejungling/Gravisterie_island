@@ -27,16 +27,16 @@ struct ClipboardView: View {
         if !clipboard.isRecording {
             FeatureUnavailableView(
                 symbol: "doc.on.clipboard", title: "Keep what you copy",
-                message: "Text, links, images, and files you copy, kept on this Mac to find and copy again. "
-                    + "Passwords and anything marked private are skipped.",
-                action: (label: "Turn On", perform: clipboard.startRecording))
+                message: "Textes, liens, images et fichiers copiés, gardés sur ce Mac pour les retrouver. "
+                    + "Les mots de passe et contenus privés sont ignorés.",
+                action: (label: "Activer", perform: clipboard.startRecording))
         } else if clipboard.access == .asks || clipboard.access == .denied {
             FeatureUnavailableView(
                 symbol: "lock", title: "Let ILoveNotch read what you copy",
-                message: "In System Settings › Privacy & Security › Paste from Other Apps, set ILoveNotch to "
-                    + "Always Allow. Until then macOS would ask each time.",
+                message: "Dans Réglages Système › Confidentialité et sécurité › Coller depuis d'autres apps, règle ILoveNotch sur "
+                    + "Toujours autoriser. Sinon macOS demande à chaque fois.",
                 action: (
-                    label: "Open Privacy Settings",
+                    label: "Ouvrir la confidentialité",
                     perform: { NSWorkspace.shared.open(.privacySettings("Privacy_Pasteboard")) }
                 )
             )
@@ -57,7 +57,7 @@ struct ClipboardView: View {
             HStack(spacing: 6) {
                 ThemeSymbol("magnifyingglass").themeFont(.body, .caption).opacity(0.6)
                 TextField(
-                    "Search what you copied", text: $query, prompt: theme.prompt("Search what you copied")
+                    "Chercher dans tes copies", text: $query, prompt: theme.prompt("Chercher dans tes copies")
                 )
                 .textFieldStyle(.plain)
                 .themeFont(.body, .body)
@@ -69,8 +69,8 @@ struct ClipboardView: View {
             .themePlatter(0.1, in: RoundedRectangle(cornerRadius: 8))
             if found.isEmpty {
                 FeatureUnavailableView(
-                    symbol: "doc.on.clipboard", title: clipboard.items.isEmpty ? "Nothing copied yet" : "No matches",
-                    message: clipboard.items.isEmpty ? "Copy something and it shows up here." : "Try other words.")
+                    symbol: "doc.on.clipboard", title: clipboard.items.isEmpty ? "Rien de copié" : "Aucun résultat",
+                    message: clipboard.items.isEmpty ? "Copie quelque chose, il apparaîtra ici." : "Essaie d'autres mots.")
             } else {
                 ScrollView(.vertical) {
                     BentoLayout(spacing: 8) {
@@ -80,7 +80,7 @@ struct ClipboardView: View {
                     }
                     .padding(2)
                     if found.count > shown {
-                        footerButton("Show \(min(found.count - shown, Self.page)) more") { shown += Self.page }
+                        footerButton("Afficher \(min(found.count - shown, Self.page)) de plus") { shown += Self.page }
                             .padding(.vertical, 4)
                     }
                 }
@@ -99,9 +99,9 @@ struct ClipboardView: View {
         return HStack(spacing: 8) {
             Group {
                 if selecting {
-                    Text("\(selected.count) selected")
+                    Text("\(selected.count) sélectionnés")
                 } else {
-                    Text("^[\(clipboard.items.count) item](inflect: true)")
+                    Text("\(clipboard.items.count) élément(s)")
                 }
             }
             .themeFont(.body, .caption2)
@@ -110,29 +110,29 @@ struct ClipboardView: View {
             Spacer(minLength: 0)
             HStack(spacing: 0) {
                 if selecting {
-                    footerButton(allTicked ? "Select None" : "Select All") {
+                    footerButton(allTicked ? "Tout désélectionner" : "Tout sélectionner") {
                         selected = allTicked ? [] : Set(found.map(\.id))
                     }
-                    footerButton("Delete", tint: .red) {
+                    footerButton("Supprimer", tint: .red) {
                         clipboard.remove(selected)
                         selected = []
                         if clipboard.items.isEmpty { selecting = false }
                     }
                     .disabled(selected.isEmpty)
                     .opacity(selected.isEmpty ? 0.4 : 1)
-                    .help("Delete the selected items, favorites too")
-                    footerButton("Done") {
+                    .help("Supprimer la sélection, favoris compris")
+                    footerButton("Terminé") {
                         selecting = false
                         selected = []
                     }
                 } else {
-                    footerButton("Select") {
+                    footerButton("Sélectionner") {
                         confirmingClear = false
                         selecting = true
                     }
-                    .help("Select items to delete")
+                    .help("Sélectionne des éléments à supprimer")
                     footerButton(
-                        confirmingClear ? "Clear ^[\(keptByClear) item](inflect: true)?" : "Clear",
+                        confirmingClear ? "Effacer \(keptByClear) élément(s) ?" : "Effacer",
                         tint: confirmingClear ? .red : nil
                     ) {
                         if confirmingClear {
@@ -145,7 +145,7 @@ struct ClipboardView: View {
                     .disabled(keptByClear == 0)
                     .opacity(keptByClear == 0 ? 0.4 : 1)
                     .onHover { if !$0 { confirmingClear = false } }
-                    .help(keptByClear == 0 ? "Only favorites are left" : "Delete everything but favorites")
+                    .help(keptByClear == 0 ? "Il ne reste que les favoris" : "Tout supprimer sauf les favoris")
                 }
             }
             .background(GlassPlatter(shape: Capsule()))
@@ -229,15 +229,15 @@ struct ClipboardView: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .help(selecting ? (ticked ? "Deselect" : "Select") : "Copy again")
+        .help(selecting ? (ticked ? "Désélectionner" : "Sélectionner") : "Recopier")
         .contextMenu {
-            Button("Copy") { clipboard.pick(item) }
-            Button(item.favorite ? "Remove from Favorites" : "Add to Favorites") { clipboard.toggleFavorite(item) }
+            Button("Copier") { clipboard.pick(item) }
+            Button(item.favorite ? "Retirer des favoris" : "Ajouter aux favoris") { clipboard.toggleFavorite(item) }
             Picker(
-                "Color",
+                "Couleur",
                 selection: Binding(get: { item.color }, set: { clipboard.setColor($0, for: item) })
             ) {
-                Text("Default").tag(Int?.none)
+                Text("Par défaut").tag(Int?.none)
                 ForEach(ClipColor.allCases, id: \.self) { color in
                     Label {
                         Text(color.name)
@@ -248,11 +248,11 @@ struct ClipboardView: View {
                 }
             }
             Divider()
-            Button("Delete") { delete(item) }
+            Button("Supprimer") { delete(item) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(ticked ? .isSelected : [])
-        .accessibilityAction(named: "Delete") { delete(item) }
+        .accessibilityAction(named: "Supprimer") { delete(item) }
     }
 
     /// The card's kind and age, and its star, or while selecting, its tick.
@@ -274,8 +274,8 @@ struct ClipboardView: View {
                         .foregroundStyle(item.favorite ? .yellow : theme.color(.ink).opacity(0.4))  // a gold star
                 }
                 .buttonStyle(.plain)
-                .help(item.favorite ? "Remove from favorites" : "Keep as a favorite")
-                .accessibilityLabel(item.favorite ? "Favorite" : "Not a favorite")
+                .help(item.favorite ? "Retirer des favoris" : "Garder en favori")
+                .accessibilityLabel(item.favorite ? "Favori" : "Pas en favori")
             }
         }
     }
@@ -341,9 +341,9 @@ struct ClipboardView: View {
     private func kind(_ item: ClipItem) -> String {
         switch item.kind {
         case .image: "Image"
-        case .files: item.paths.count == 1 ? "File" : "\(item.paths.count) Files"
-        case .link: "Link"
-        case .text: Self.hexColor(item.text) == nil ? "Text" : "Color"
+        case .files: item.paths.count == 1 ? "Fichier" : "\(item.paths.count) fichiers"
+        case .link: "Lien"
+        case .text: Self.hexColor(item.text) == nil ? "Texte" : "Couleur"
         }
     }
 

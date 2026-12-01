@@ -90,7 +90,7 @@ struct SettingsView: View {
                         SidebarRow(page: $0).tag($0)
                     }
                 }
-                Section("Tabs") {
+                Section("Onglets") {
                     ForEach(preferences.tabOrder, id: \.self) { feature in
                         SidebarRow(page: .feature(feature), off: !preferences.isEnabled(feature))
                             .tag(SettingsSelection.Page.feature(feature))
@@ -124,11 +124,11 @@ struct SettingsView: View {
 extension SettingsSelection.Page {
     var title: String {
         switch self {
-        case .about: "About"
-        case .general: "General"
-        case .appearance: "Appearance"
-        case .displays: "Displays"
-        case .activities: "Live Activities"
+        case .about: "À propos"
+        case .general: "Général"
+        case .appearance: "Apparence"
+        case .displays: "Écrans"
+        case .activities: "Activités en direct"
         case .feature(let feature): feature.title
         }
     }
@@ -165,28 +165,28 @@ extension SettingsSelection.Page {
     /// One line under its name at the top of the page.
     fileprivate var summary: String {
         switch self {
-        case .about: "The app, its version, and where to find help."
-        case .general: "Launch at login, keyboard shortcuts, and starting over."
-        case .appearance: "How the open notch looks, and how it opens and closes."
-        case .displays: "Which displays get a notch, and what the ones without one show."
-        case .activities: "What the closed notch shows for a moment when something changes."
+        case .about: "L'app, sa version et où trouver de l'aide."
+        case .general: "Ouverture à la connexion, raccourcis clavier et réinitialisation."
+        case .appearance: "L'aspect du panneau ouvert, et sa façon de s'ouvrir et de se fermer."
+        case .displays: "Les écrans qui affichent l'encoche, et ce que montrent ceux qui n'en ont pas."
+        case .activities: "Ce que l'encoche fermée affiche un instant quand quelque chose change."
         case .feature(let feature):
             switch feature {
-            case .media: "What's playing in any app, with artwork, controls, and a waveform."
-            case .sound: "Your speakers and microphone, and every app's volume on its own fader."
-            case .shelf: "Files you drop on the notch, at hand to drag out, preview, or share."
-            case .clipboard: "A searchable history of what you copy, with favorites that stay."
-            case .calendar: "Today's events, with a Join button and a countdown for calls."
-            case .tasks: "Your Reminders, synced to your iPhone through iCloud."
-            case .notes: "Markdown notes that save as you type."
-            case .shortcuts: "The shortcuts you make in the Shortcuts app, a click away."
-            case .timer: "Timers, a stopwatch with laps, and Keep Awake."
-            case .network: "Your download and upload speed, and how much you've used."
-            case .mirror: "Your camera, on only while its tab is open."
-            case .prompter: "A script under the camera that follows your voice or scrolls on its own."
-            case .home: "Music, today, and your script at a glance, as cards that open their tabs."
-            case .usage: "How much of each AI coding plan you've used."
-            case .agents: "When Claude Code or Codex needs you or finishes, in the closed notch."
+            case .media: "La lecture en cours dans toute app, avec pochette, commandes et forme d'onde."
+            case .sound: "Haut-parleurs, micro et le volume de chaque app."
+            case .shelf: "Les fichiers déposés sur l'encoche, à portée pour les glisser, les prévisualiser ou les partager."
+            case .clipboard: "L'historique de tes copies, avec recherche et favoris."
+            case .calendar: "Les événements du jour, avec bouton Rejoindre et compte à rebours des appels."
+            case .tasks: "Tes rappels, synchronisés avec ton iPhone via iCloud."
+            case .notes: "Des notes Markdown enregistrées pendant la frappe."
+            case .shortcuts: "Tes raccourcis de l'app Raccourcis, à un clic."
+            case .timer: "Minuteurs, chronomètre avec tours et anti-veille."
+            case .network: "Tes débits montant et descendant, et ta consommation."
+            case .mirror: "Ta caméra, active seulement quand son onglet est ouvert."
+            case .prompter: "Un texte sous la caméra qui suit ta voix ou défile seul."
+            case .home: "Musique, journée et script en un coup d'œil, en cartes qui ouvrent leur onglet."
+            case .usage: "La consommation de chacun de tes abonnements IA."
+            case .agents: "Quand Claude Code ou Codex a besoin de toi ou a terminé."
             }
         }
     }
@@ -239,7 +239,7 @@ private struct SidebarRow: View {
                 SettingsIcon(page: page)
             }
             Spacer(minLength: 4)
-            if off { Text("Off").foregroundStyle(.secondary) }
+            if off { Text("Désactivé").foregroundStyle(.secondary) }
         }
     }
 }
@@ -301,42 +301,42 @@ private struct GeneralPage: View {
             Section {
                 // A closure, not a method reference: converting the method to Binding's isolated
                 // setter type crashes the Swift 6.3 compiler in IRGen.
-                Toggle("Launch at login", isOn: Binding(get: { launchAtLogin }, set: { setLaunchAtLogin($0) }))
+                Toggle("Ouvrir à la connexion", isOn: Binding(get: { launchAtLogin }, set: { setLaunchAtLogin($0) }))
                 if let loginError {
                     Text(loginError).font(.caption).foregroundStyle(.red)
                 }
             }
-            Section("Keyboard Shortcuts") {
+            Section("Raccourcis clavier") {
                 LabeledContent {
                     ShortcutRecorder(shortcut: $preferences.notchShortcut, hotKey: notchKey)
                 } label: {
-                    Text("Open the notch")
+                    Text("Ouvrir l'encoche")
                     shortcutNote(
                         notchKey, preferences.notchShortcut,
-                        "From any app, on the display under the pointer. Press it again or Escape to close.")
+                        "Depuis n'importe quelle app, sur l'écran du pointeur. Refais le raccourci ou Échap pour fermer.")
                 }
                 if preferences.isEnabled(.clipboard) {
                     LabeledContent {
                         ShortcutRecorder(shortcut: $preferences.clipboardShortcut, hotKey: clipboardKey)
                     } label: {
-                        Text("Search the clipboard")
+                        Text("Chercher dans le presse-papiers")
                         shortcutNote(
                             clipboardKey, preferences.clipboardShortcut,
-                            "Opens the Clipboard tab ready to type; Return copies the first match.")
+                            "Ouvre le presse-papiers prêt à la saisie ; Entrée copie le premier résultat.")
                     }
                 }
             }
             Section {
                 LabeledContent {
-                    Button("Reset\u{2026}", role: .destructive) { confirmsReset = true }
+                    Button("Réinitialiser\u{2026}", role: .destructive) { confirmsReset = true }
                 } label: {
-                    Text("Reset to defaults")
-                    Text("Tabs, their order, shortcuts, appearance, and displays. Your notes, shelf, and history stay.")
+                    Text("Réglages par défaut")
+                    Text("Onglets, ordre, raccourcis, apparence et écrans. Notes, étagère et historique sont conservés.")
                 }
-                .confirmationDialog("Reset ILoveNotch's settings?", isPresented: $confirmsReset) {
-                    Button("Reset to Defaults", role: .destructive) { preferences.reset() }
+                .confirmationDialog("Réinitialiser les réglages d'ILoveNotch ?", isPresented: $confirmsReset) {
+                    Button("Réinitialiser", role: .destructive) { preferences.reset() }
                 } message: {
-                    Text("Every tab comes back in its first place, with the original shortcuts and look.")
+                    Text("Les onglets reprennent leur place, avec les raccourcis et l'aspect d'origine.")
                 }
             }
         }
@@ -346,7 +346,7 @@ private struct GeneralPage: View {
     private func shortcutNote(_ hotKey: HotKey, _ shortcut: KeyShortcut?, _ explanation: String) -> Text {
         hotKey.isAvailable
             ? Text(explanation)
-            : Text("Another app already uses \(shortcut?.display ?? "it"). Record another.").foregroundStyle(.red)
+            : Text("Une autre app utilise déjà \(shortcut?.display ?? "ce raccourci"). Choisis-en un autre.").foregroundStyle(.red)
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {
@@ -370,16 +370,16 @@ private struct AppearancePage: View {
 
     var body: some View {
         SettingsPage(page: .appearance) {
-            Section("Theme") {
+            Section("Thème") {
                 ThemePicker(themeID: $preferences.themeID, glassAvailable: Self.glassAvailable)
                     // Shows the new look right away, the way Preview shows an animation.
                     .onChange(of: preferences.themeID) { previewAnimation() }
             }
             Section {
                 let theme = Themes.theme(preferences.themeID)
-                LabeledContent("Theme", value: theme.name)
+                LabeledContent("Thème", value: theme.name)
                 if let choices = theme.accentChoices, !choices.isEmpty {
-                    LabeledContent("Accent") {
+                    LabeledContent("Couleur d'accent") {
                         AccentPicker(
                             choices: choices,
                             picked: preferences.themeAccents[theme.id] ?? theme.colors.accent.text
@@ -387,7 +387,7 @@ private struct AppearancePage: View {
                     }
                 }
                 if let glow = theme.surface.glow {
-                    LabeledContent("Glow") {
+                    LabeledContent("Halo") {
                         Slider(
                             value: Binding(
                                 get: { preferences.themeGlows[theme.id] ?? glow.strength },
@@ -395,7 +395,7 @@ private struct AppearancePage: View {
                             in: 0...1
                         )
                         .frame(width: 160)
-                        .accessibilityLabel("Glow strength")
+                        .accessibilityLabel("Intensité du halo")
                     }
                 }
             } footer: {
@@ -404,15 +404,15 @@ private struct AppearancePage: View {
             Section {
                 LabeledContent {
                     HStack {
-                        Picker("Open and close", selection: $preferences.animationStyle) {
+                        Picker("Ouverture et fermeture", selection: $preferences.animationStyle) {
                             ForEach(NotchAnimationStyle.allCases) { Text($0.title).tag($0) }
                         }
                         .labelsHidden()
                         .fixedSize()
-                        Button("Preview", action: previewAnimation)
+                        Button("Aperçu", action: previewAnimation)
                     }
                 } label: {
-                    Text("Open and close")
+                    Text("Ouverture et fermeture")
                     Text(preferences.animationStyle.summary)
                 }
                 LabeledContent {
@@ -420,12 +420,12 @@ private struct AppearancePage: View {
                         Text("\(Int(preferences.expandedSize.width)) × \(Int(preferences.expandedSize.height))")
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
-                        Button("Reset") { preferences.resizeExpanded(to: NotchPreferences.defaultExpandedSize) }
+                        Button("Réinitialiser") { preferences.resizeExpanded(to: NotchPreferences.defaultExpandedSize) }
                             .disabled(preferences.expandedSize == NotchPreferences.defaultExpandedSize)
                     }
                 } label: {
-                    Text("Open notch size")
-                    Text("Drag the open notch's bottom-right corner to make it smaller or larger.")
+                    Text("Taille du panneau ouvert")
+                    Text("Tire le coin inférieur droit du panneau pour changer sa taille.")
                 }
             }
         }
@@ -439,16 +439,16 @@ private struct AppearancePage: View {
     /// About glass, while a glass theme is chosen or can't be.
     private var themeNote: String? {
         let hasGlass = Themes.all.contains { $0.surface.kind == .glass }
-        guard Self.glassAvailable else { return hasGlass ? "Glass needs macOS 26 or later." : nil }
+        guard Self.glassAvailable else { return hasGlass ? "Le verre demande macOS 26 ou plus récent." : nil }
         guard Themes.theme(preferences.themeID).surface.kind == .glass else { return nil }
         let note =
-            "Glass shows your desktop through the open notch, the way macOS draws Control Center. Closed, the notch "
-            + "stays black to hide in the camera housing."
+            "Le verre laisse voir le bureau à travers le panneau ouvert. Fermée, l'encoche "
+            + "reste noire."
         let accessibility = NSWorkspace.shared
         let solid =
             accessibility.accessibilityDisplayShouldReduceTransparency
             || accessibility.accessibilityDisplayShouldIncreaseContrast
-        return solid ? note + " Reduce Transparency and Increase Contrast keep it black." : note
+        return solid ? note + " Réduire la transparence et Augmenter le contraste la gardent noire." : note
     }
 }
 
@@ -577,7 +577,7 @@ private struct AccentPicker: View {
                         .overlay(Circle().strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Accent \(index + 1) of \(choices.count)")
+                .accessibilityLabel("Couleur \(index + 1) sur \(choices.count)")
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
@@ -593,8 +593,8 @@ private struct DisplaysPage: View {
         SettingsPage(page: .displays) {
             Section {
                 Toggle(isOn: $preferences.showOnAllDisplays) {
-                    Text("Show on all displays")
-                    Text("Otherwise ILoveNotch uses the built-in display's notch, or the main display.")
+                    Text("Afficher sur tous les écrans")
+                    Text("Sinon, ILoveNotch utilise l'écran intégré ou l'écran principal.")
                 }
             }
             Section {
@@ -610,14 +610,14 @@ private struct DisplaysPage: View {
                     .pickerStyle(.segmented)
                 }
                 if screens.isEmpty {
-                    Text("None connected").foregroundStyle(.secondary)
+                    Text("Aucun écran connecté").foregroundStyle(.secondary)
                 }
             } header: {
-                Text("Displays Without a Notch")
+                Text("Écrans sans encoche")
             } footer: {
                 Text(
-                    "Each gets a notch as tall as its menu bar and as wide as a MacBook's, or a floating pill"
-                        + "\(screens.isEmpty ? ", which you can pick here when one is connected" : "")."
+                    "Chacun reçoit une encoche à la hauteur de la barre des menus, ou une pastille flottante"
+                        + "\(screens.isEmpty ? ", à choisir ici quand un écran est connecté" : "")."
                 )
                 .foregroundStyle(.secondary)
             }
@@ -636,31 +636,31 @@ private struct ActivitiesPage: View {
     var body: some View {
         SettingsPage(page: .activities) {
             Section("Volume") {
-                Toggle("Show volume changes", isOn: $preferences.showsVolume)
+                Toggle("Afficher les changements de volume", isOn: $preferences.showsVolume)
                 #if !APP_STORE  // the App Sandbox allows neither the volume-key tap nor the accessory monitor
                     // A closure, not a method reference: see GeneralPage.
                     let replaces = Binding(
                         get: { preferences.replacesVolumeDisplay }, set: { setReplacesVolumeDisplay($0) })
                     Toggle(isOn: replaces) {
-                        Text("Replace the macOS volume display")
-                        Text("Catches the volume keys so the change shows in the notch. Needs Accessibility access.")
+                        Text("Remplacer l'affichage du volume de macOS")
+                        Text("Intercepte les touches de volume. Demande l'accès Accessibilité.")
                     }
                     .disabled(!preferences.showsVolume)
                     if preferences.replacesVolumeDisplay, !trusted {
-                        LabeledContent("Accessibility") {
-                            Button("Open Accessibility Settings") {
+                        LabeledContent("Accessibilité") {
+                            Button("Ouvrir les réglages d'accessibilité") {
                                 NSWorkspace.shared.open(.privacySettings("Privacy_Accessibility"))
                             }
                         }
                     }
                 #endif
             }
-            Section("Battery") {
-                Toggle("Show charging and battery", isOn: $preferences.showsBattery)
+            Section("Batterie") {
+                Toggle("Afficher la charge et la batterie", isOn: $preferences.showsBattery)
                 #if !APP_STORE
                     Toggle(isOn: $preferences.showsAccessoryBattery) {
-                        Text("Show a Bluetooth accessory's battery when it connects")
-                        Text("Experimental: Apple keyboards, mice, and trackpads.")
+                        Text("Afficher la batterie d'un accessoire Bluetooth à la connexion")
+                        Text("Expérimental : claviers, souris et trackpads Apple.")
                     }
                 #endif
             }
@@ -684,12 +684,12 @@ private struct ShortcutRecorder: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Button(monitor != nil ? "Press the shortcut…" : shortcut?.display ?? "Record Shortcut") {
+            Button(monitor != nil ? "Tape le raccourci…" : shortcut?.display ?? "Enregistrer un raccourci") {
                 monitor == nil ? record() : stop()
             }
-            .help(monitor != nil ? "Escape cancels, Delete clears" : "Click, then press a new shortcut")
+            .help(monitor != nil ? "Échap annule, Suppr efface" : "Clique, puis tape un nouveau raccourci")
             if shortcut != nil, monitor == nil {
-                Button("Clear") { shortcut = nil }
+                Button("Effacer") { shortcut = nil }
             }
         }
         .onDisappear(perform: stop)
@@ -746,7 +746,7 @@ private struct AboutSettings: View {
                 }
                 .accessibilityHidden(true)
             VStack(spacing: 4) {
-                (Text("I") + Text("Love").foregroundStyle(Self.coral) + Text("Notch"))
+                (Text("I") + Text("Love").foregroundStyle(Self.coral) + Text("Encoche"))
                     .font(.system(.title, design: .rounded).bold())
                 Text("Version \(Updater.version)")
                     .font(.caption.monospacedDigit())
@@ -758,23 +758,23 @@ private struct AboutSettings: View {
             #if !APP_STORE  // the App Store updates its edition
                 if updater.sourceDirectory != nil {
                     Button(
-                        updater.state == .updating ? "Updating…" : "Update ILoveNotch", action: updater.updateFromSource
+                        updater.state == .updating ? "Mise à jour…" : "Recompiler ILoveNotch", action: updater.updateFromSource
                     )
                     .disabled(updater.state == .updating)
                     if updater.state == .failed {
-                        Button("The update failed. Show Log", action: updater.showLog).buttonStyle(.link)
+                        Button("Échec de la mise à jour. Voir le journal", action: updater.showLog).buttonStyle(.link)
                     }
-                    Text("Rebuilds from this Mac's checkout and relaunches.").font(.caption).foregroundStyle(.secondary)
+                    Text("Recompile depuis les sources de ce Mac et relance.").font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Button("Check for Updates…", action: updater.checkForUpdates)
+                    Button("Voir les versions officielles…", action: updater.checkForUpdates)
                 }
             #endif
             AboutCard(url: Links.repository, glow: Self.coral) {
                 HStack(spacing: 12) {
                     Image(systemName: "star.fill").font(.title)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Star ILoveNotch on GitHub").font(.headline)
-                        Text("A star is how other Mac users find it.").font(.callout).opacity(0.9)
+                        Text("Mettre une étoile sur GitHub").font(.headline)
+                        Text("Cela aide d'autres utilisateurs à la découvrir.").font(.callout).opacity(0.9)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "arrow.up.right").font(.callout.bold())
@@ -800,10 +800,10 @@ private struct AboutSettings: View {
             }
             Spacer(minLength: 0)
             VStack(spacing: 4) {
-                Text("MIT licensed. Local-first: no accounts, no telemetry.").foregroundStyle(.secondary)
+                Text("Licence MIT. Tout reste local : ni compte ni télémétrie.").foregroundStyle(.secondary)
                 HStack(spacing: 14) {
-                    Link("Privacy", destination: Links.privacy)
-                    Link("Acknowledgements", destination: Links.acknowledgements)
+                    Link("Confidentialité", destination: Links.privacy)
+                    Link("Remerciements", destination: Links.acknowledgements)
                 }
             }
             .font(.caption)

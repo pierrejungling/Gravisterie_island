@@ -39,18 +39,18 @@ struct EventAccessView: View {
         if access == .denied {
             FeatureUnavailableView(
                 symbol: "lock",
-                title: "\(what.capitalized) access is off",
-                message: "Turn on ILoveNotch in System Settings › Privacy & Security › \(what.capitalized).",
+                title: "Accès désactivé : \(what)",
+                message: "Active ILoveNotch dans Réglages Système › Confidentialité et sécurité.",
                 action: (
-                    label: "Open Privacy Settings",
+                    label: "Ouvrir la confidentialité",
                     perform: { NSWorkspace.shared.open(.privacySettings(settingsPane)) }
                 ))
         } else {
             FeatureUnavailableView(
                 symbol: symbol,
-                title: "Show your \(what) here",
-                message: "ILoveNotch reads your \(what) on this Mac only. Nothing leaves your Mac.",
-                action: (label: "Continue", perform: request))  // App Review 5.1.1(iv): not "Allow"
+                title: "Affiche tes \(what) ici",
+                message: "ILoveNotch lit tes \(what) sur ce Mac uniquement. Rien n'en sort.",
+                action: (label: "Continuer", perform: request))  // App Review 5.1.1(iv): not "Allow"
         }
     }
 }

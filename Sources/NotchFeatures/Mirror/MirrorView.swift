@@ -14,12 +14,12 @@ struct MirrorView: View {
             FeatureUnavailableView(
                 symbol: "web.camera", title: "A mirror in your notch",
                 message: "Uses the camera only while this tab is open. Nothing is recorded.",
-                action: ("Continue", mirror.requestAccess))  // App Review 5.1.1(iv): not "Allow"
+                action: ("Continuer", mirror.requestAccess))  // App Review 5.1.1(iv): not "Allow"
         case .denied:
             FeatureUnavailableView(
                 symbol: "video.slash", title: "Camera access is off",
                 message: "Allow ILoveNotch in System Settings › Privacy & Security › Camera.",
-                action: ("Open Privacy Settings", { NSWorkspace.shared.open(.privacySettings("Privacy_Camera")) }))
+                action: ("Ouvrir la confidentialité", { NSWorkspace.shared.open(.privacySettings("Privacy_Camera")) }))
         case .granted where mirror.cameraMissing:
             FeatureUnavailableView(
                 symbol: "video.slash", title: "No camera", message: "Connect a camera to use the mirror.")
@@ -428,7 +428,7 @@ struct MirrorStage<Picture: View>: View {
     private func live(long: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             dotShape.fill(Color.green).frame(width: 6, height: 6)  // live: green in every theme
-            Text(long ? "Live · nothing is recorded" : "Live")
+            Text(long ? "Live · nothing is recorded" : "Direct")
         }
         .themeFont(.body, size: 10, weight: .medium)
         .accessibilityElement(children: .combine)

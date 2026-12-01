@@ -7,16 +7,16 @@ extension MediaFeature {
     public var settingsView: some View {
         @Bindable var media = self
         return Group {
-            Toggle("Show track changes as a live activity", isOn: $media.announcesTracks)
+            Toggle("Annoncer les changements de morceau", isOn: $media.announcesTracks)
             Toggle(isOn: $media.showsInClosedNotch) {
-                Text("Show what's playing in the closed notch")
-                Text("The cover and title stay beside the camera while music plays, and for a minute after it pauses.")
+                Text("Afficher la lecture dans l'encoche fermée")
+                Text("La pochette et le titre restent visibles pendant la lecture et une minute après la pause.")
             }
             Toggle(isOn: $media.waveformFollowsAudio) {
-                Text("Waveform follows the music")
+                Text("La forme d'onde suit la musique")
                 Text(
-                    "Listens to your Mac's audio output while Media is open and playing. It's analyzed on this "
-                        + "Mac as it plays and never recorded. macOS asks for permission the first time.")
+                    "Écoute la sortie audio quand Médias est ouvert. L'analyse se fait sur ce "
+                        + "Mac, sans enregistrement. macOS demande l'autorisation la première fois.")
             }
         }
     }
@@ -27,16 +27,16 @@ extension CalendarFeature {
         @Bindable var calendar = self
         return Group {
             AccessRow(access: calendar.access, pane: "Privacy_Calendars", request: calendar.requestAccess)
-            Toggle("Show all-day events", isOn: $calendar.showsAllDay)
+            Toggle("Afficher les événements sur toute la journée", isOn: $calendar.showsAllDay)
             Toggle(isOn: $calendar.showsTasks) {
-                Text("Show tasks due today")
-                Text("Lists open reminders due today or overdue under your events, once Tasks has access.")
+                Text("Afficher les rappels du jour")
+                Text("Liste les rappels du jour ou en retard sous tes événements.")
             }
             Toggle(isOn: $calendar.countsDownToMeetings) {
-                Text("Count down to meetings")
+                Text("Compte à rebours des réunions")
                 Text(
-                    "Five minutes before a meeting with a Zoom, Google Meet, Teams, Webex, Whereby, Jitsi, or "
-                        + "FaceTime link, the closed notch counts down to it. Join from the Calendar tab.")
+                    "Cinq minutes avant une réunion Zoom, Google Meet, Teams, Webex, Whereby, Jitsi ou "
+                        + "FaceTime, l'encoche affiche un compte à rebours. Rejoins depuis l'onglet Calendrier.")
             }
         }
         .onAppear(perform: calendar.refreshAccess)
@@ -48,28 +48,28 @@ extension TasksFeature {
         @Bindable var tasks = self
         return Group {
             AccessRow(access: tasks.access, pane: "Privacy_Reminders", request: tasks.requestAccess)
-            Picker("List", selection: $tasks.listID) {
-                Text("All lists").tag(String?.none)
+            Picker("Liste", selection: $tasks.listID) {
+                Text("Toutes les listes").tag(String?.none)
                 ForEach(tasks.lists) { list in
                     Text(list.title).tag(String?.some(list.id))
                 }
             }
-            .help("New tasks go to this list, or to your default list when showing all lists.")
-            Toggle("Group by list instead of due date", isOn: $tasks.groupsByList)
+            .help("Les nouveaux rappels vont dans cette liste, ou dans la liste par défaut.")
+            Toggle("Grouper par liste plutôt que par échéance", isOn: $tasks.groupsByList)
             Toggle(isOn: $tasks.alertsAtDueTime) {
-                Text("Alert at the due time")
-                Text("New tasks with a time get an alert, which Reminders shows on your iPhone, iPad, and Mac.")
+                Text("Alerte à l'heure prévue")
+                Text("Les nouveaux rappels avec une heure ont une alerte sur tous tes appareils.")
             }
             Toggle(isOn: $tasks.alertsInNotch) {
-                Text("Show due tasks on the notch")
-                Text("When a task's time comes, the notch shows it with Done and Snooze.")
+                Text("Afficher les rappels dus dans l'encoche")
+                Text("À l'heure prévue, l'encoche propose Terminé et Reporter.")
             }
-            Picker("Block time for", selection: $tasks.blockMinutes) {
+            Picker("Durée à réserver", selection: $tasks.blockMinutes) {
                 ForEach([15, 30, 45, 60, 90], id: \.self) { minutes in
                     Text("\(minutes) minutes").tag(minutes)
                 }
             }
-            .help("How long the Calendar event is when you block time for a task.")
+            .help("Durée de l'événement créé pour un rappel.")
         }
         .onAppear {
             tasks.refreshAccess()
@@ -91,23 +91,23 @@ private struct NotesSettings: View {
         Group {
             LabeledContent {
                 HStack {
-                    Button("Choose\u{2026}", action: chooseFolder)
+                    Button("Choisir\u{2026}", action: chooseFolder)
                     if notes.usesCustomFolder {
-                        Button("Use Default") { notes.useDefaultFolder() }
+                        Button("Dossier par défaut") { notes.useDefaultFolder() }
                     }
                 }
             } label: {
                 Text("Folder: \(notes.usesCustomFolder ? notes.directory.lastPathComponent : "On this Mac")")
                 Text(
-                    "Pick a folder in iCloud Drive to reach your notes from the Files app or a Markdown app on "
-                        + "iPhone. Notes on this Mac move to the new folder.")
+                    "Choisis un dossier iCloud Drive pour retrouver tes notes sur "
+                        + "iPhone. Les notes de ce Mac y sont déplacées.")
             }
-            Picker("Sort notes by", selection: $notes.sort) {
+            Picker("Trier les notes par", selection: $notes.sort) {
                 ForEach(NoteSort.allCases) { sort in Text(sort.name).tag(sort) }
             }
             Toggle(isOn: $notes.quickNoteShortcut) {
-                Text("Control-Option-N starts a new note")
-                Text("Opens the notch on Notes from any app, ready to type.")
+                Text("Contrôle-Option-N crée une note")
+                Text("Ouvre les notes depuis n'importe quelle app.")
             }
         }
     }
@@ -117,8 +117,8 @@ private struct NotesSettings: View {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
-        panel.prompt = "Use Folder"
-        panel.message = "Choose where ILoveNotch keeps your notes."
+        panel.prompt = "Utiliser ce dossier"
+        panel.message = "Choisis où ILoveNotch range tes notes."
         let iCloudDrive = FileManager.default.homeDirectoryForCurrentUser
             .appending(path: "Library/Mobile Documents/com~apple~CloudDocs", directoryHint: .isDirectory)
         if FileManager.default.fileExists(atPath: iCloudDrive.path) { panel.directoryURL = iCloudDrive }
@@ -134,14 +134,14 @@ private struct AccessRow: View {
     let request: () -> Void
 
     var body: some View {
-        LabeledContent("Access") {
+        LabeledContent("Accès") {
             switch access {
             case .granted:
-                Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label("Autorisé", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             case .notDetermined:
-                Button("Continue", action: request)  // App Review 5.1.1(iv): not "Allow"
+                Button("Continuer", action: request)  // App Review 5.1.1(iv): not "Allow"
             case .denied:
-                Button("Open Privacy Settings") { NSWorkspace.shared.open(.privacySettings(pane)) }
+                Button("Ouvrir la confidentialité") { NSWorkspace.shared.open(.privacySettings(pane)) }
             }
         }
     }
@@ -168,21 +168,21 @@ private struct ClipboardSettings: View {
                     get: { clipboard.isRecording },
                     set: { $0 ? clipboard.startRecording() : clipboard.stopRecording() })
             ) {
-                Text("Keep a history of what you copy")
+                Text("Garder l'historique des copies")
                 Text(
                     "Looks at the clipboard twice a second while it's on. Skips passwords, anything marked private, "
                         + "and copies from password managers. Kept on this Mac only.")
             }
             if clipboard.isRecording, clipboard.access != .allowed {
                 LabeledContent("Paste from other apps") {
-                    Button("Open Privacy Settings") { NSWorkspace.shared.open(.privacySettings("Privacy_Pasteboard")) }
+                    Button("Ouvrir la confidentialité") { NSWorkspace.shared.open(.privacySettings("Privacy_Pasteboard")) }
                 }
             }
             LabeledContent(clipboard.items.count == 1 ? "1 item" : "\(clipboard.items.count) items") {
-                Button("Clear History", role: .destructive, action: clipboard.clear)
+                Button("Effacer l'historique", role: .destructive, action: clipboard.clear)
                     .disabled(clipboard.items.allSatisfy(\.favorite))
             }
-            .help("Favorites stay.")
+            .help("Les favoris sont conservés.")
         }
         .onAppear(perform: clipboard.refreshAccess)
     }
@@ -201,7 +201,7 @@ private struct NetworkSettings: View {
             Picker(selection: $network.closedNotch) {
                 ForEach(NetworkFeature.ClosedNotch.allCases) { Text($0.title).tag($0) }
             } label: {
-                Text("Show speed in the menu bar")
+                Text("Afficher le débit près de l'encoche")
                 Text(
                     "Beside the closed notch. While Downloading shows it once a download or upload runs at 1 MB/s or "
                         + "more for a few seconds, says how much it moved when it's done, and hides again; it checks "
@@ -209,16 +209,16 @@ private struct NetworkSettings: View {
                         + "the speed only while the tab is open.")
             }
             LabeledContent {
-                Button("Clear History\u{2026}", role: .destructive) { confirmsClear = true }
+                Button("Effacer l'historique\u{2026}", role: .destructive) { confirmsClear = true }
                     .disabled(network.lifetime.total == 0)
             } label: {
-                Text("History")
+                Text("Historique")
                 Text(
                     "\(NetworkFeature.bytes(network.lifetime.down)) down and \(NetworkFeature.bytes(network.lifetime.up)) "
                         + "up, kept by the hour on this Mac. NetSpeed's history comes along the first time.")
             }
             .confirmationDialog("Clear the network history?", isPresented: $confirmsClear) {
-                Button("Clear History", role: .destructive, action: network.clearHistory)
+                Button("Effacer l'historique", role: .destructive, action: network.clearHistory)
             } message: {
                 Text("Every hour recorded so far is deleted. This can't be undone.")
             }
@@ -250,7 +250,7 @@ extension PrompterFeature {
 extension ShelfFeature {
     public var settingsView: some View {
         LabeledContent(items.count == 1 ? "1 item on the shelf" : "\(items.count) items on the shelf") {
-            Button("Clear Shelf", role: .destructive, action: removeAll).disabled(items.isEmpty)
+            Button("Vider l'étagère", role: .destructive, action: removeAll).disabled(items.isEmpty)
         }
     }
 }
@@ -261,7 +261,7 @@ private struct ShortcutsSettings: View {
     var body: some View {
         Group {
             if shortcuts.shortcuts.isEmpty {
-                Text("Shortcuts you make in the Shortcuts app appear here.")
+                Text("Les raccourcis créés dans l'app Raccourcis apparaissent ici.")
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(shortcuts.shortcuts, id: \.self) { name in

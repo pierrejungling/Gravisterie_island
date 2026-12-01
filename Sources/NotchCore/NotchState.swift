@@ -40,20 +40,20 @@ public enum FeatureID: String, CaseIterable, Hashable, Sendable {
 
     public var title: String {
         switch self {
-        case .home: "Home"
-        case .media: "Media"
-        case .sound: "Sound"
-        case .shelf: "Shelf"
-        case .clipboard: "Clipboard"
-        case .calendar: "Calendar"
-        case .tasks: "Tasks"
+        case .home: "Accueil"
+        case .media: "Médias"
+        case .sound: "Son"
+        case .shelf: "Étagère"
+        case .clipboard: "Presse-papiers"
+        case .calendar: "Calendrier"
+        case .tasks: "Rappels"
         case .notes: "Notes"
-        case .shortcuts: "Shortcuts"
-        case .timer: "Timer"
-        case .network: "Network"
-        case .mirror: "Mirror"
-        case .prompter: "Prompter"
-        case .usage: "AI Usage"
+        case .shortcuts: "Raccourcis"
+        case .timer: "Minuteur"
+        case .network: "Réseau"
+        case .mirror: "Miroir"
+        case .prompter: "Prompteur"
+        case .usage: "Usage IA"
         case .agents: "Agents"
         }
     }

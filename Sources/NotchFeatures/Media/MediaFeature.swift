@@ -226,7 +226,7 @@ public final class MediaFeature: NotchFeature {
                 queue = player.upNext() ?? PlayerQueue(title: "", items: [])
             case .spotify:
                 let current = player.state()?.trackID
-                queue = PlayerQueue(title: "Recently Played", items: history.filter { $0.id != current })
+                queue = PlayerQueue(title: "Écoutés récemment", items: history.filter { $0.id != current })
             }
         }
     }

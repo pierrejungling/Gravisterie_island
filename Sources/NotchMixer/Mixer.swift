@@ -584,7 +584,7 @@ public final class Mixer {
         var level: DeviceLevel?
         if device != kAudioObjectUnknown {
             let scope = direction.scope
-            let name = device.readString(kAudioObjectPropertyName) ?? (direction == .output ? "Output" : "Input")
+            let name = device.readString(kAudioObjectPropertyName) ?? (direction == .output ? "Sortie" : "Entrée")
             level = DeviceLevel(
                 id: device, name: name, level: Double(device.read(Self.volume, scope: scope, default: Float32(1))),
                 isMuted: device.read(kAudioDevicePropertyMute, scope: scope, default: UInt32(0)) != 0,
@@ -626,7 +626,7 @@ public final class Mixer {
     /// doesn't publish it through a public API.
     nonisolated static func connection(transport: UInt32) -> String? {
         switch transport {
-        case kAudioDeviceTransportTypeBuiltIn: "Built-in"
+        case kAudioDeviceTransportTypeBuiltIn: "Intégré"
         case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: "Bluetooth"
         case kAudioDeviceTransportTypeAirPlay: "AirPlay"
         case kAudioDeviceTransportTypeUSB: "USB"

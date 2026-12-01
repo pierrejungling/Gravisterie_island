@@ -650,3 +650,5 @@ SOFTWARE.
 https://github.com/owner/repo
 Copyright (c) YEAR Holder
 -->
+
+- **Syne** (added in this personal build), https://github.com/google/fonts `ofl/syne`: `Syne[wght].ttf`, OFL-1.1, license in `Sources/NotchTheme/Fonts/Syne/OFL.txt`.

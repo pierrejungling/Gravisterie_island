@@ -61,15 +61,15 @@ struct TimerView: View {
     /// awake. A narrow column shortens Keep Awake to Awake.
     private var modeSwitch: some View {
         ViewThatFits(in: .horizontal) {
-            modeSwitch(awake: "Keep Awake")
+            modeSwitch(awake: "Anti-veille")
             modeSwitch(awake: "Awake")
         }
     }
 
     private func modeSwitch(awake: String) -> some View {
         HStack(spacing: 2) {
-            modeButton("Timer", .countdown, key: "1")
-            modeButton("Stopwatch", .stopwatch, key: "2")
+            modeButton("Minuteur", .countdown, key: "1")
+            modeButton("Chronomètre", .stopwatch, key: "2")
             modeButton(awake, .keepAwake, key: "3", lit: timer.keepsAwake)
         }
         .padding(2)
@@ -205,9 +205,9 @@ struct TimerView: View {
         let label =
             if let countdown {
                 (countdown.isRunning ? "" : "Paused, ")
-                    + "\(Self.spoken(left)) left of a \(Self.spoken(countdown.total)) timer"
+                    + "\(Self.spoken(left)) restantes sur \(Self.spoken(countdown.total))"
             } else {
-                "No timer running"
+                "Aucun minuteur"
             }
         return VStack(spacing: 2 * dial.scale) {
             Group {
@@ -217,7 +217,7 @@ struct TimerView: View {
                         Text(Self.clock(end))
                     }
                 } else if countdown != nil {
-                    Text("Paused")
+                    Text("En pause")
                 }
             }
             .themeFont(.body, size: small, weight: .semibold)
@@ -229,7 +229,7 @@ struct TimerView: View {
                 .opacity(countdown == nil ? 0.3 : countdown?.isRunning == true ? 1 : 0.5)
                 // A terminal's numbers glow like phosphor.
                 .shadow(color: ringStyle == .blocks ? glow(0.5) : .clear, radius: 6)
-            Text(countdown.map { "left of \(Self.length($0.total))" } ?? "Pick a time")
+            Text(countdown.map { "left of \(Self.length($0.total))" } ?? "Choisis une durée")
                 .themeFont(.body, size: small)
                 .foregroundStyle(.themeInk.opacity(0.62))
                 .frame(maxWidth: inside * 0.7)
@@ -266,7 +266,7 @@ struct TimerView: View {
                 .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Start a \(Self.spoken(seconds)) timer")
+        .accessibilityLabel("Lancer un minuteur de \(Self.spoken(seconds))")
         .accessibilityAddTraits(lit ? .isSelected : [])
     }
 
@@ -299,7 +299,7 @@ struct TimerView: View {
 
     private func countdownDetails(times: Bool, field: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(timer.countdown.map { "\(Self.length($0.total)) timer" } ?? "Timer")
+            Text(timer.countdown.map { "\(Self.length($0.total)) timer" } ?? "Minuteur")
                 .themeFont(.display, size: 20, weight: .semibold)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -317,13 +317,13 @@ struct TimerView: View {
         Group {
             if let countdown = timer.countdown, let end = countdown.endsAt {
                 ViewThatFits(in: .horizontal) {
-                    Text("Started \(Self.clock(countdown.startedAt)) · rings at \(Self.clock(end))")
-                    Text("Rings at \(Self.clock(end))")
+                    Text("Lancé à \(Self.clock(countdown.startedAt)) · sonne à \(Self.clock(end))")
+                    Text("Sonne à \(Self.clock(end))")
                 }
             } else if let countdown = timer.countdown {
-                Text("Paused with \(formatTime(countdown.remaining)) left")
+                Text("En pause, \(formatTime(countdown.remaining)) restantes")
             } else {
-                Text("Pick a length on the dial to start it.")
+                Text("Choisis une durée sur le cadran.")
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -347,9 +347,9 @@ struct TimerView: View {
             if let countdown = timer.countdown {
                 Group {
                     if let end = countdown.endsAt {
-                        Text("\(Self.length(countdown.total)) · rings at \(Self.clock(end))")
+                        Text("\(Self.length(countdown.total)) · sonne à \(Self.clock(end))")
                     } else {
-                        Text("\(Self.length(countdown.total)) · paused")
+                        Text("\(Self.length(countdown.total)) · en pause")
                     }
                 }
                 .themeFont(.body, size: 11, weight: .semibold)
@@ -372,7 +372,7 @@ struct TimerView: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
             ForEach(TimerFeature.presets, id: \.self) { seconds in
                 gridChip(Text(Self.length(seconds))) { timer.start(seconds) }
-                    .accessibilityLabel("Start a \(Self.spoken(seconds)) timer")
+                    .accessibilityLabel("Lancer un minuteur de \(Self.spoken(seconds))")
             }
         }
     }
@@ -390,12 +390,12 @@ struct TimerView: View {
     private func countdownControls(_ countdown: Countdown, words: Int) -> some View {
         HStack(spacing: 6) {
             primary(
-                countdown.isRunning ? "Pause" : "Resume", symbol: countdown.isRunning ? "pause.fill" : "play.fill"
+                countdown.isRunning ? "Pause" : "Reprendre", symbol: countdown.isRunning ? "pause.fill" : "play.fill"
             ) {
                 countdown.isRunning ? timer.pause() : timer.resume()
             }
-            chip(words > 0 ? "+1 min" : "+1m", help: "Add a minute", action: timer.addMinute)
-            chip(words > 1 ? "Cancel" : nil, symbol: "xmark", help: "Cancel", action: timer.cancel)
+            chip(words > 0 ? "+1 min" : "+1m", help: "Ajouter une minute", action: timer.addMinute)
+            chip(words > 1 ? "Annuler" : nil, symbol: "xmark", help: "Annuler", action: timer.cancel)
                 .keyboardShortcut(.delete, modifiers: .command)
         }
     }
@@ -408,8 +408,8 @@ struct TimerView: View {
                 .themeFont(.body, size: 10, weight: .semibold)
                 .foregroundStyle(.themeInk.opacity(0.62))
             TextField(
-                "Start a timer for this many minutes", text: $minutes,
-                prompt: theme.prompt("Or type minutes", .caption)
+                "Lancer un minuteur de cette durée", text: $minutes,
+                prompt: theme.prompt("Ou saisis des minutes", .caption)
             )
             .textFieldStyle(.plain)
             .themeFont(.body, size: 11.5)
@@ -444,7 +444,7 @@ struct TimerView: View {
     /// ⌘Z brings back the countdown a preset replaced, while the notch has the keyboard.
     @ViewBuilder private var undoSwapKey: some View {
         if timer.replaced != nil {
-            Button("Undo", action: timer.undoSwap)
+            Button("Annuler", action: timer.undoSwap)
                 .keyboardShortcut("z", modifiers: .command)
                 .opacity(0)
                 .allowsHitTesting(false)
@@ -458,7 +458,7 @@ struct TimerView: View {
             ThemeSymbol("cup.and.saucer.fill")
                 .themeFont(.body, size: 10)
                 .foregroundStyle(.themeAccent)
-            Text("Mac stays awake until \(until == .distantFuture ? "turned off" : Self.clock(until))")
+            Text("Mac éveillé jusqu'à \(until == .distantFuture ? "désactivation" : Self.clock(until))")
         }
         .themeFont(.body, size: 11)
         .foregroundStyle(.themeInk.opacity(0.62))
@@ -486,13 +486,13 @@ struct TimerView: View {
         let watch = timer.stopwatch
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                primary(watch.isRunning ? "Pause" : "Start", symbol: watch.isRunning ? "pause.fill" : "play.fill") {
+                primary(watch.isRunning ? "Pause" : "Démarrer", symbol: watch.isRunning ? "pause.fill" : "play.fill") {
                     timer.toggleStopwatch()
                 }
                 if watch.isRunning {
-                    chip("Lap", help: "Lap") { timer.lap() }
+                    chip("Tour", help: "Tour") { timer.lap() }
                 } else {
-                    chip("Reset", help: "Reset", action: timer.resetStopwatch)
+                    chip("Réinitialiser", help: "Réinitialiser", action: timer.resetStopwatch)
                         .disabled(watch.elapsed(at: .now) == 0)
                 }
             }
@@ -508,7 +508,7 @@ struct TimerView: View {
                 ForEach(laps.indices.reversed(), id: \.self) { index in
                     let split = laps[index] - (index > 0 ? laps[index - 1] : 0)
                     HStack {
-                        Text("Lap \(index + 1)")
+                        Text("Tour \(index + 1)")
                         Spacer()
                         Text(formatTime(split, tenths: true)).monospacedDigit()
                     }
@@ -534,14 +534,14 @@ struct TimerView: View {
                     RollingTime(until.timeIntervalSince(context.date), countsDown: true)
                         .themeFont(.numbers, size: large ? 40 : 30, weight: .semibold, design: .rounded)
                 }
-                Text("until \(Self.clock(until))")
+                Text("jusqu'à \(Self.clock(until))")
                     .themeFont(.body, size: 11)
                     .foregroundStyle(.themeInk.opacity(0.62))
             } else {
                 ThemeSymbol("cup.and.saucer.fill")
                     .themeFont(.body, size: large ? 30 : 22)
                     .foregroundStyle(timer.keepsAwake ? ThemeStyle.themeAccent : .themeInk.opacity(0.35))
-                Text(timer.keepsAwake ? "Until you turn it off" : "Sleeps as usual")
+                Text(timer.keepsAwake ? "Jusqu'à désactivation" : "Veille normale")
                     .themeFont(.body, size: 11)
                     .foregroundStyle(.themeInk.opacity(0.62))
             }
@@ -572,14 +572,14 @@ struct TimerView: View {
             HStack(spacing: 6) {
                 primary("Turn Off", symbol: nil, action: timer.allowSleep)
                 if until != .distantFuture {
-                    chip("+30 min", help: "Half an hour more") { timer.extendAwake() }
+                    chip("+30 min", help: "Trente minutes de plus") { timer.extendAwake() }
                 }
             }
             if explained {
                 explanation(
                     until == .distantFuture
-                        ? "Your Mac and its display stay awake until you turn it off."
-                        : "Your Mac and its display stay awake until then.")
+                        ? "Le Mac et l'écran restent allumés jusqu'à désactivation."
+                        : "Le Mac et l'écran restent allumés jusque-là.")
             }
         }
     }
@@ -587,7 +587,7 @@ struct TimerView: View {
     private func awakePresets(explained: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if explained {
-                explanation("Keep your Mac and its display from sleeping through a download, a build, or a talk.")
+                explanation("Empêche le Mac et l'écran de se mettre en veille.")
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                 ForEach(TimerFeature.awakePresets, id: \.self) { seconds in
@@ -595,8 +595,8 @@ struct TimerView: View {
                         .accessibilityLabel("Keep awake for \(Self.spoken(seconds))")
                 }
                 gridChip(ThemeSymbol("infinity")) { timer.keepAwake(for: nil) }
-                    .help("Until you turn it off")
-                    .accessibilityLabel("Keep awake until you turn it off")
+                    .help("Jusqu'à désactivation")
+                    .accessibilityLabel("Rester éveillé jusqu'à désactivation")
             }
         }
     }

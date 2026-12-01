@@ -33,11 +33,11 @@ struct NotesView: View {
         if notes.notes.isEmpty {
             FeatureUnavailableView(
                 symbol: "note.text",
-                title: "No notes yet",
+                title: "Aucune note",
                 message: notes.usesCustomFolder
                     ? "Jot something down. Notes are saved as Markdown in \(notes.directory.lastPathComponent)."
                     : "Jot something down. Notes stay on this Mac as plain text.",
-                action: (label: "New Note", perform: newNote))
+                action: (label: "Nouvelle note", perform: newNote))
         } else {
             HStack(spacing: 10) {
                 list.frame(width: 142)
@@ -139,12 +139,12 @@ struct NotesView: View {
     /// ⌘N, ⌘F, and ⌘L, wherever the keyboard is in the tab.
     private var shortcuts: some View {
         ZStack {
-            Button("New Note", action: newNote).keyboardShortcut("n", modifiers: .command)
-            Button("Search Notes") {
+            Button("Nouvelle note", action: newNote).keyboardShortcut("n", modifiers: .command)
+            Button("Chercher dans les notes") {
                 if searching { searchFocused = true } else { openSearch() }
             }
             .keyboardShortcut("f", modifiers: .command)
-            Button("Checkbox", action: toggleChecklist).keyboardShortcut("l", modifiers: .command)
+            Button("Case à cocher", action: toggleChecklist).keyboardShortcut("l", modifiers: .command)
         }
         .buttonStyle(.plain)
         .opacity(0)
@@ -168,7 +168,7 @@ struct NotesView: View {
                             .id(note.id)
                         }
                         if notes.visibleNotes.isEmpty {
-                            Text("No matches").themeFont(.body, .caption).foregroundStyle(.themeInk.opacity(0.5))
+                            Text("Aucun résultat").themeFont(.body, .caption).foregroundStyle(.themeInk.opacity(0.5))
                                 .padding(6)
                         }
                     }
@@ -202,7 +202,7 @@ struct NotesView: View {
             if open {
                 HStack(spacing: 4) {
                     searchGlass
-                    TextField("Search", text: $notes.search, prompt: theme.prompt("Search", .caption))
+                    TextField("Rechercher", text: $notes.search, prompt: theme.prompt("Rechercher", .caption))
                         .textFieldStyle(.plain)
                         .themeFont(.body, .caption)
                         .focused($searchFocused)
@@ -211,8 +211,8 @@ struct NotesView: View {
                         ThemeSymbol("xmark.circle.fill").themeFont(.body, size: 10).opacity(0.5)
                     }
                     .buttonStyle(.plain)
-                    .help("Close search")
-                    .accessibilityLabel("Close Search")
+                    .help("Fermer la recherche")
+                    .accessibilityLabel("Fermer la recherche")
                 }
                 .padding(.leading, 6)
                 .padding(.trailing, 5)
@@ -230,10 +230,10 @@ struct NotesView: View {
                 }
                 .buttonStyle(.plain)
                 .onHover { inside in withAnimation(.easeOut(duration: 0.15)) { searchHovering = inside } }
-                .help("Search notes (⌘F)")
-                .accessibilityLabel("Search")
+                .help("Chercher dans les notes (⌘F)")
+                .accessibilityLabel("Rechercher")
                 Menu {
-                    Picker("Sort By", selection: $notes.sort) {
+                    Picker("Trier par", selection: $notes.sort) {
                         ForEach(NoteSort.allCases) { sort in Text(sort.name).tag(sort) }
                     }
                     .pickerStyle(.inline)
@@ -244,15 +244,15 @@ struct NotesView: View {
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("Sort notes")
-                .accessibilityLabel("Sort")
+                .help("Trier les notes")
+                .accessibilityLabel("Trier")
                 .transition(.opacity.combined(with: .scale(scale: 0.6)))
                 Button(action: newNote) {
                     HeaderIcon(symbol: "square.and.pencil")
                 }
                 .buttonStyle(.plain)
-                .help("New note (⌘N)")
-                .accessibilityLabel("New Note")
+                .help("Nouvelle note (⌘N)")
+                .accessibilityLabel("Nouvelle note")
                 .transition(.opacity.combined(with: .scale(scale: 0.6)))
             }
         }
@@ -268,7 +268,7 @@ struct NotesView: View {
     private var folder: some View {
         let path = notes.directory.path
         let inCloud = path.contains("/Mobile Documents/")
-        let chosen = notes.usesCustomFolder ? FileManager.default.displayName(atPath: path) : "This Mac"
+        let chosen = notes.usesCustomFolder ? FileManager.default.displayName(atPath: path) : "Ce Mac"
         let name = inCloud ? "iCloud Drive" : chosen
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 4) {
@@ -384,25 +384,25 @@ private struct NoteRow: View {
             notes.fileURL(for: note.id).flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider()
         }
         .contextMenu {
-            Button(note.isPinned ? "Unpin" : "Pin to Top") { notes.togglePin(note.id) }
-            Picker("Color", selection: Binding(get: { note.color }, set: { notes.setColor(note.id, $0) })) {
-                Text("None").tag(NoteColor?.none)
+            Button(note.isPinned ? "Détacher" : "Épingler en haut") { notes.togglePin(note.id) }
+            Picker("Couleur", selection: Binding(get: { note.color }, set: { notes.setColor(note.id, $0) })) {
+                Text("Aucune").tag(NoteColor?.none)
                 ForEach(NoteColor.allCases) { color in Text(color.name).tag(NoteColor?.some(color)) }
             }
             .pickerStyle(.menu)
             if note.hasOpenChecklist {
-                Button("Send Unticked Items to Tasks") { _ = notes.sendToTasks(note.id) }
+                Button("Envoyer les cases non cochées aux rappels") { _ = notes.sendToTasks(note.id) }
             }
-            Button("Show in Finder") {
+            Button("Afficher dans le Finder") {
                 if let url = notes.fileURL(for: note.id) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             }
             Divider()
-            Button("Move to Trash", role: .destructive) { notes.delete(note.id) }
+            Button("Placer dans la corbeille", role: .destructive) { notes.delete(note.id) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
-        .accessibilityAction(named: note.isPinned ? "Unpin" : "Pin") { notes.togglePin(note.id) }
-        .accessibilityAction(named: "Move to Trash") { notes.delete(note.id) }
+        .accessibilityAction(named: note.isPinned ? "Détacher" : "Épingler") { notes.togglePin(note.id) }
+        .accessibilityAction(named: "Placer dans la corbeille") { notes.delete(note.id) }
     }
 
     /// The selection, which slides from row to row.
@@ -419,13 +419,13 @@ private struct NoteRow: View {
                 } label: {
                     ThemeSymbol(note.isPinned ? "pin.slash" : "pin")
                 }
-                .accessibilityLabel(note.isPinned ? "Unpin" : "Pin")
+                .accessibilityLabel(note.isPinned ? "Détacher" : "Épingler")
                 Button {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { notes.delete(note.id) }
                 } label: {
                     ThemeSymbol("trash")
                 }
-                .accessibilityLabel("Move to Trash")
+                .accessibilityLabel("Placer dans la corbeille")
             }
             .buttonStyle(.plain)
             .themeFont(.body, size: 9, weight: .semibold)

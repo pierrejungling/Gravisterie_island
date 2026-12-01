@@ -2,10 +2,6 @@
 import AppKit
 import Observation
 
-#if !APP_STORE
-    import Sparkle
-#endif
-
 /// Keeps OpenNotch current. A build made from a local checkout (`make run` or `make install`)
 /// updates by rebuilding that checkout: `scripts/update.sh` fast-forwards main when that's safe,
 /// builds, reinstalls into /Applications, and relaunches. Every other build updates through Sparkle
@@ -24,23 +20,12 @@ final class Updater {
     /// The checkout this build came from, when it's still on this Mac.
     let sourceDirectory: URL?
 
-    #if APP_STORE
-        // The App Store updates this edition.
-        init() { sourceDirectory = nil }
-    #else
-        /// Sparkle, for builds that don't come from a checkout on this Mac.
-        private let sparkle: SPUStandardUpdaterController?
-
-        init() {
-            let path = Bundle.main.object(forInfoDictionaryKey: "OpenNotchSourceDirectory") as? String ?? ""
-            let checkout = !path.isEmpty && FileManager.default.fileExists(atPath: path + "/scripts/update.sh")
-            sourceDirectory = checkout ? URL(filePath: path, directoryHint: .isDirectory) : nil
-            sparkle =
-                checkout
-                ? nil
-                : SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
-        }
-    #endif
+    // This personal Gravisterie build ships without Sparkle, so an official update never replaces it.
+    init() {
+        let path = Bundle.main.object(forInfoDictionaryKey: "OpenNotchSourceDirectory") as? String ?? ""
+        let checkout = !path.isEmpty && FileManager.default.fileExists(atPath: path + "/scripts/update.sh")
+        sourceDirectory = checkout ? URL(filePath: path, directoryHint: .isDirectory) : nil
+    }
 
     /// "0.2.0", as releases are named.
     static var shortVersion: String {
@@ -87,16 +72,8 @@ final class Updater {
         }
     }
 
-    /// Checks the appcast now and shows what Sparkle finds.
-    func checkForUpdates() {
-        #if !APP_STORE
-            if let sparkle {
-                sparkle.checkForUpdates(nil)
-                return
-            }
-        #endif
-        openReleases()
-    }
+    /// Opens the official releases page; this build never installs them by itself.
+    func checkForUpdates() { openReleases() }
 
     func showLog() { NSWorkspace.shared.open(Self.log) }
 

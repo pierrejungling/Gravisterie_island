@@ -57,11 +57,29 @@ struct NotchView: View {
     /// The open tab came from the drawer, so its content zooms in rather than sliding across.
     @State private var fromDrawer = false
     @Namespace private var selection
+    @State private var daylight = Self.currentDaylight()
+
+    /// The sun's answer, unless `gravisterie.mode` forces "jour" or "nuit".
+    private static func currentDaylight() -> Bool {
+        switch UserDefaults.standard.string(forKey: "gravisterie.mode") {
+        case "jour": true
+        case "nuit": false
+        default: DayNight.isDay()
+        }
+    }
+
+    /// A closed floating pill in a contour-line theme keeps the theme's colors: there's no camera
+    /// housing to hide in.
+    private var keepsColorsClosed: Bool { metrics.notch == nil && keepsFrost }
+
+    /// La Gravisterie's themes, which veil their glass with their own color.
+    private var keepsFrost: Bool { theme.surface.pattern?.kind == .topo }
 
     /// The chosen theme, with the accent picked for it, which everything inside the notch reads from
     /// the environment.
     private var theme: Theme {
-        let id = preferences.themeID
+        // "gravisterie" follows the sun, like La Gravisterie's app.
+        let id = preferences.themeID == "gravisterie" && daylight ? "gravisterie-jour" : preferences.themeID
         return Themes.theme(id).withAccent(preferences.themeAccents[id]).withGlow(preferences.themeGlows[id])
     }
 
@@ -100,8 +118,16 @@ struct NotchView: View {
             squashKeyframes(opening: presentation.openTab != nil)
         }
         // Closed, the notch is black in every theme, to hide in the camera housing.
-        .environment(\.colorScheme, open ? theme.appearance.colorScheme : .dark)
-        .environment(\.theme, open ? theme : theme.onBlack)
+        .environment(\.colorScheme, open || keepsColorsClosed ? theme.appearance.colorScheme : .dark)
+        .environment(\.theme, open || keepsColorsClosed ? theme : theme.onBlack)
+        // Looked at once a minute, so it also catches up after the Mac sleeps.
+        .task {
+            while !Task.isCancelled {
+                let now = Self.currentDaylight()
+                if now != daylight { daylight = now }
+                try? await Task.sleep(for: .seconds(60), tolerance: .seconds(5))
+            }
+        }
         .gradientSymbols()
         .contentShape(outline)
         .onHover { engine.send($0 ? .pointerEntered : .pointerExited) }
@@ -137,7 +163,7 @@ struct NotchView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("ILoveNotch")
-        .accessibilityAction(named: presentation.openTab == nil ? "Open" : "Close") {
+        .accessibilityAction(named: presentation.openTab == nil ? "Ouvrir" : "Fermer") {
             engine.send(presentation.openTab == nil ? .clicked : .dismiss)
         }
         .padding(.top, metrics.topInset)
@@ -171,8 +197,8 @@ struct NotchView: View {
     /// theme's solid color, where text needs a solid backing most.
     private func showsGlass(_ presentation: NotchPresentationState) -> Bool {
         guard #available(macOS 26, *) else { return false }
-        return presentation.openTab != nil && theme.surface.kind == .glass && !reduceTransparency
-            && contrast != .increased
+        return (presentation.openTab != nil || keepsColorsClosed) && theme.surface.kind == .glass
+            && !reduceTransparency && contrast != .increased
     }
 
     /// The theme's color while open and black while closed, or glass that materializes as the black
@@ -188,7 +214,16 @@ struct NotchView: View {
     private func fill(_ outline: NotchShape, glass: Bool, open: Bool) -> some View {
         ZStack(alignment: .top) {
             if #available(macOS 26, *), theme.surface.kind == .glass {
-                if glass { BehindWindowBlur().transition(.opacity) }
+                if glass {
+                    BehindWindowBlur(light: theme.appearance == .light)
+                        .clipShape(outline)
+                        .transition(.opacity)
+                    // A veil of the theme's own color, so text stays readable over any window.
+                    if keepsFrost {
+                        outline.fill(theme.surface.color.color.opacity(theme.appearance == .light ? 0.42 : 0.5))
+                            .transition(.opacity)
+                    }
+                }
                 GlassEffectContainer {
                     if glass {
                         Color.clear
@@ -201,13 +236,18 @@ struct NotchView: View {
             // A trace of black stays under the glass: the window server sends a click to the window
             // below wherever this one draws nothing, which closed the notch mid-click.
             let framed = open && !glass && frame != nil
-            outline.fill(framed ? frame ?? .black : open && !glass ? theme.surface.color.color : .black)
+            let colored = (open && !glass) || (!open && keepsColorsClosed)
+            outline.fill(framed ? frame ?? .black : colored ? theme.surface.color.color : .black)
                 .opacity(glass ? 0.01 : 1)
             if framed {
                 sheet.transition(.opacity)
-            } else if open, !glass, let pattern = theme.surface.pattern {
+            } else if open, !glass, let pattern = theme.surface.pattern, pattern.kind != .topo {
                 outline.fill(ImagePaint(image: Image(nsImage: Self.tile(pattern)))).transition(.opacity)
             }
+            if let pattern = theme.surface.pattern, pattern.kind == .topo {
+                topo(pattern, outline, open: open, frosted: glass)
+            }
+            pillRim(outline, open: open)
             if open, !glass, let glow = theme.surface.glow { glowing(outline, glow).transition(.opacity) }
             // Over glass, the camera housing stays black, or a theme's band runs the whole width at
             // its height.
@@ -220,6 +260,30 @@ struct NotchView: View {
                 }
             }
         }
+    }
+
+    /// Moving contour lines inside the open outline. Closed, there are none.
+    @ViewBuilder
+    private func topo(
+        _ pattern: Theme.Surface.Pattern, _ outline: NotchShape, open: Bool, frosted: Bool
+    ) -> some View {
+        // Over glass the lines are fainter, and `gravisterie.lignes -bool false` removes them.
+        if open, UserDefaults.standard.object(forKey: "gravisterie.lignes") as? Bool ?? true {
+            TopoBackground(
+                color: pattern.color.color, cell: pattern.spacing,
+                opacity: (theme.appearance == .light ? 0.11 : 0.15) * (frosted ? 0.6 : 1))
+                .clipShape(outline)
+                .transition(.opacity)
+        }
+    }
+
+    /// A closed pill's accent rim in a contour-line theme. Always in the tree, so it follows the
+    /// shape as it grows and shrinks.
+    private func pillRim(_ outline: NotchShape, open: Bool) -> some View {
+        let pattern = theme.surface.pattern
+        let shows = !open && metrics.notch == nil && pattern?.kind == .topo
+        return outline.stroke(theme.color(.accent).opacity(0.6), lineWidth: 1)
+            .opacity(shows ? 1 : 0)
     }
 
     /// Light in the glow's colors along the inside of the edge, around the notch, and a rim of the same
@@ -277,6 +341,7 @@ struct NotchView: View {
             color.setFill()
             switch pattern.kind {
             case .dots: NSBezierPath(ovalIn: NSRect(x: 0, y: 0, width: 1, height: 1)).fill()
+            case .topo: break  // drawn live by TopoBackground, never tiled
             case .grid:
                 NSRect(x: 0, y: 0, width: side, height: 0.5).fill()
                 NSRect(x: 0, y: 0, width: 0.5, height: side).fill()
@@ -369,7 +434,7 @@ struct NotchView: View {
                     tabBar(selected: tab)
                 }
                 headerButton(
-                    drawer ? .appsOn : .apps, label: drawer ? "Back to \(tab.title)" : "All Apps", lit: drawer
+                    drawer ? .appsOn : .apps, label: drawer ? "Retour à \(tab.title)" : "Tous les onglets", lit: drawer
                 ) {
                     let show = !drawer
                     if editor != nil { finishEditing() }
@@ -382,10 +447,10 @@ struct NotchView: View {
                     DoneButton(action: finishEditing)
                 } else {
                     HStack(spacing: 0) {
-                        headerButton(pinned ? .pinOn : .pin, label: pinned ? "Unpin" : "Pin", lit: pinned) {
+                        headerButton(pinned ? .pinOn : .pin, label: pinned ? "Détacher" : "Épingler", lit: pinned) {
                             engine.send(.togglePin)
                         }
-                        headerButton(.settings, label: "Settings") { content.openSettings() }
+                        headerButton(.settings, label: "Réglages") { content.openSettings() }
                     }
                     .background(GlassPlatter(shape: Capsule()))
                 }
@@ -596,7 +661,7 @@ struct NotchView: View {
         .background(GlassPlatter(shape: Capsule()))
         .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.64), value: selected)
         .contextMenu {
-            Button("Edit Tabs\u{2026}", action: startEditing)
+            Button("Modifier les onglets\u{2026}", action: startEditing)
         }
     }
 
@@ -653,9 +718,9 @@ struct NotchView: View {
                     .onEnded { _ in resizeStart = nil }
             )
             .resizeCursor()
-            .help("Drag to resize")
+            .help("Tirer pour redimensionner")
             .accessibilityElement()
-            .accessibilityLabel("Resize")
+            .accessibilityLabel("Redimensionner")
             .accessibilityValue("\(Int(preferences.expandedSize.width)) by \(Int(preferences.expandedSize.height))")
             .accessibilityAdjustableAction { direction in
                 guard let next = preferences.expandedSizeStep(larger: direction == .increment) else { return }
@@ -755,16 +820,20 @@ struct NotchView: View {
 
 /// What's behind the notch's window, blurred and dark, and live whether or not the window is key.
 private struct BehindWindowBlur: NSViewRepresentable {
+    var light = false
+
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = PassThroughEffectView()
         view.material = .hudWindow
         view.blendingMode = .behindWindow
         view.state = .active
-        view.appearance = NSAppearance(named: .darkAqua)  // the notch's content is white
+        updateNSView(view, context: context)
         return view
     }
 
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.appearance = NSAppearance(named: light ? .aqua : .darkAqua)  // matches the content's ink
+    }
 
     /// Clicks go to the notch's content, which SwiftUI draws over it.
     private final class PassThroughEffectView: NSVisualEffectView {

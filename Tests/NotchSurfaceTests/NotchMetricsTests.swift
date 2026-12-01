@@ -45,11 +45,15 @@ struct NotchMetricsTests {
     func aLevelActivityKeepsToTheNotchsWidth(metrics: NotchMetrics) {
         let level = metrics.size(for: .transient(volume))
         let housing = metrics.housing
-        #expect(level.width <= housing.width + NotchMetrics.hoverGrowth.width, "no wings beside the notch")
+        if metrics.notch != nil {
+            #expect(level.width <= housing.width + NotchMetrics.hoverGrowth.width, "no wings beside the notch")
+        }
         if metrics.notch != nil {
             #expect(level.height == housing.height + NotchMetrics.meterDepth, "its row sits under the camera")
         } else {
-            #expect(level == housing, "inside the pill")
+            #expect(
+                level == CGSize(width: NotchMetrics.pillLevelWidth, height: housing.height),
+                "the small pill widens for its meter")
         }
     }
 
@@ -60,9 +64,15 @@ struct NotchMetricsTests {
         let short = metrics.size(for: .transient(song))
         let long = metrics.size(
             for: .transient(Activity(feature: .media, symbol: "play.fill", title: title, duration: .zero)))
-        #expect(short == metrics.size(for: .transient(volume)), "a short title keeps to the notch, like a level")
+        if metrics.notch != nil {
+            #expect(short == metrics.size(for: .transient(volume)), "a short title keeps to the notch, like a level")
+        } else {
+            #expect(short.width >= metrics.housing.width, "the small pill grows to fit its label")
+        }
         #expect(short.width < long.width, "a long one widens the row")
-        #expect(long.width == metrics.housing.width + NotchMetrics.activityWing * 2, "up to a ceiling")
+        let ceiling =
+            metrics.notch == nil ? NotchMetrics.pillMaxWidth : metrics.housing.width + NotchMetrics.activityWing * 2
+        #expect(long.width == ceiling, "up to a ceiling")
         #expect(long.height == short.height && long.width <= metrics.panelFrame.width)
     }
 
@@ -146,7 +156,7 @@ struct NotchMetricsTests {
         if metrics.notch != nil {
             #expect(live.width > housing.width && live.height > hover.height, "an activity's row shows under it")
         } else {
-            #expect(live == housing, "or inside the pill")
+            #expect(live.height == housing.height && live.width >= housing.width, "or the pill widens around it")
         }
         #expect(open.width > live.width && open.height > live.height)
     }

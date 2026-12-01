@@ -25,6 +25,8 @@ struct TasksView: View {
     /// The column whose + field is open.
     @State private var adding: TaskColumn.Kind?
     @State private var draft = ""
+    /// The list picked for the reminder being typed; nil keeps the column's or the default.
+    @State private var pickedList: String?
     /// Tasks just ticked: they show a check for a beat before moving to Done.
     @State private var ticking: Set<TaskItem.ID> = []
     /// The card being dragged, and where it would land.
@@ -46,7 +48,7 @@ struct TasksView: View {
     var body: some View {
         if tasks.access != .granted {
             EventAccessView(
-                access: tasks.access, symbol: "checklist", what: "reminders", settingsPane: "Privacy_Reminders",
+                access: tasks.access, symbol: "checklist", what: "rappels", settingsPane: "Privacy_Reminders",
                 request: tasks.requestAccess)
         } else {
             // What's due, overdue, or due now changes by the minute, never faster.
@@ -108,7 +110,7 @@ struct TasksView: View {
     private func board(now: Date) -> some View {
         let columns = tasks.columns(now: now)
         let open = columns.filter { $0.kind != .done }
-        let done = columns.first { $0.kind == .done } ?? TaskColumn(kind: .done, title: "Done", runs: [])
+        let done = columns.first { $0.kind == .done } ?? TaskColumn(kind: .done, title: "Terminé", runs: [])
         let due = tasks.dueNow(now: now)
         let openedColumn = open.first { $0.tasks.contains { $0.id == expanded } }?.kind
         return GeometryReader { proxy in
@@ -224,7 +226,7 @@ struct TasksView: View {
                 }
             }
             .lineLimit(1)
-            .minimumScaleFactor(0.75)  // "Upcoming" whole in the narrowest column
+            .minimumScaleFactor(0.75)  // "À venir" whole in the narrowest column
             .accessibilityAddTraits(.isHeader)
             countBadge(column.tasks.count)
             Spacer(minLength: 0)
@@ -233,6 +235,7 @@ struct TasksView: View {
                     withAnimation(moving) {
                         adding = column.kind
                         draft = ""
+                        pickedList = nil
                     }
                 } label: {
                     ThemeSymbol("plus")
@@ -242,8 +245,8 @@ struct TasksView: View {
                 }
                 .buttonStyle(PressableButtonStyle())
                 .foregroundStyle(.themeSecondary)
-                .help("Add to \(column.title) in plain words")
-                .accessibilityLabel("Add to \(column.title)")
+                .help("Ajouter dans \(column.title)")
+                .accessibilityLabel("Ajouter dans \(column.title)")
             }
         }
         .frame(height: 20)
@@ -337,11 +340,11 @@ struct TasksView: View {
         }
         .id(task.id)  // what its column scrolls to
         .transition(.opacity)
-        .accessibilityAction(named: expanded == task.id ? "Hide Details" : "Show Details") { toggle(task.id) }
-        .accessibilityAction(named: "Move Up") { step(task, by: -1, in: run) }
-        .accessibilityAction(named: "Move Down") { step(task, by: 1, in: run) }
-        .accessibilityAction(named: "Move to Today") { land(task, in: .today) }
-        .accessibilityAction(named: "Move to Upcoming") { land(task, in: tasks.upcomingSpot(for: task)) }
+        .accessibilityAction(named: expanded == task.id ? "Masquer les détails" : "Afficher les détails") { toggle(task.id) }
+        .accessibilityAction(named: "Monter") { step(task, by: -1, in: run) }
+        .accessibilityAction(named: "Descendre") { step(task, by: 1, in: run) }
+        .accessibilityAction(named: "Déplacer à aujourd'hui") { land(task, in: .today) }
+        .accessibilityAction(named: "Déplacer dans À venir") { land(task, in: tasks.upcomingSpot(for: task)) }
     }
 
     /// The card as it's picked up: tilted 2° (flat with Reduce Motion) over a deeper shadow.
@@ -362,9 +365,9 @@ struct TasksView: View {
     @ViewBuilder private func emptyNote(_ column: TaskColumn) -> some View {
         let text =
             switch column.kind {
-            case .today: "Nothing due"
-            case .upcoming: "Nothing planned"
-            default: "No tasks"
+            case .today: "Rien à échéance"
+            case .upcoming: "Rien de prévu"
+            default: "Aucun rappel"
             }
         Text(look == .console ? "# \(text.lowercased())" : text)
             .themeFont(look.detailRole, size: 11)
@@ -465,7 +468,7 @@ struct TasksView: View {
             }
             .buttonStyle(.plain)
             .padding(.top, 1)
-            .accessibilityLabel("Reopen \(task.title)")
+            .accessibilityLabel("Rouvrir \(task.title)")
             VStack(alignment: .leading, spacing: 1) {
                 Text(task.title).strikethrough().themeFont(look.titleRole, size: 12)
                     .lineLimit(expanded == task.id ? nil : 1)
@@ -490,9 +493,9 @@ struct TasksView: View {
             return NSItemProvider(object: task.title as NSString)
         }
         .contextMenu {
-            Button("Reopen") { reopen(task) }
+            Button("Rouvrir") { reopen(task) }
             Divider()
-            Button("Delete", role: .destructive) { tasks.delete(task) }
+            Button("Supprimer", role: .destructive) { tasks.delete(task) }
         }
         .transition(.opacity)
     }
@@ -513,7 +516,7 @@ struct TasksView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ProgressBar(fraction: fraction, hatched: look == .cards)
                         .frame(height: look == .cards ? 7 : 4)
-                    Text("\(progress.done) of \(progress.of) today")
+                    Text("\(progress.done) sur \(progress.of) aujourd'hui")
                         .themeFont(.body, size: 10.5)
                         .foregroundStyle(.themeSecondary)
                         .lineLimit(1)
@@ -522,12 +525,12 @@ struct TasksView: View {
         }
         .animation(moving, value: fraction)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Done today")
-        .accessibilityValue("\(progress.done) of \(progress.of)")
+        .accessibilityLabel("Terminés aujourd'hui")
+        .accessibilityValue("\(progress.done) sur \(progress.of)")
     }
 
     private func dropZone(lit: Bool) -> some View {
-        let text = Text(look == .console ? "[drop to finish]" : "Drop to finish")
+        let text = Text(look == .console ? "[drop to finish]" : "Glisser ici")
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 5) {
                 ThemeSymbol("checkmark")
@@ -551,7 +554,7 @@ struct TasksView: View {
     private func addField(_ column: TaskColumn, now: Date) -> some View {
         let parsed = draft.trimmingCharacters(in: .whitespaces).isEmpty ? nil : TaskDraft.parse(draft)
         return VStack(alignment: .leading, spacing: 3) {
-            TextField("Add to \(column.title)", text: $draft, prompt: theme.prompt("Pay rent fri 9am #Home", .caption))
+            TextField("Ajouter dans \(column.title)", text: $draft, prompt: theme.prompt("Payer le loyer vendredi 9h", .caption))
                 .textFieldStyle(.plain)
                 .themeFont(look.detailRole, size: 12)
                 .focused($typing)
@@ -561,13 +564,26 @@ struct TasksView: View {
                     adding = nil
                     draft = ""
                 }
-                .onChange(of: typing) { _, isTyping in
-                    if !isTyping, draft.isEmpty { adding = nil }
-                }
                 .onAppear { Task { @MainActor in typing = true } }  // once the field is on screen
                 .padding(.horizontal, 7)
                 .frame(height: 24)
                 .themePlatter(0.1, in: RoundedRectangle(cornerRadius: look.cardRadius(theme), style: .continuous))
+            HStack(spacing: 4) {
+                CalendarPicker(choices: tasks.writableLists, selected: pickedList ?? tasks.targetList(columnList(column))) {
+                    pickedList = $0
+                    typing = true
+                }
+                Spacer(minLength: 0)
+                Button {
+                    adding = nil
+                    draft = ""
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.themeSecondary)
+                .accessibilityLabel("Fermer")
+            }
             if let parsed, parsed.hasDetails {
                 Text(summary(of: parsed))
                     .themeFont(look.detailRole, size: 10)
@@ -588,6 +604,11 @@ struct TasksView: View {
         .joined(separator: " · ")
     }
 
+    private func columnList(_ column: TaskColumn) -> String? {
+        if case .list(let id) = column.kind { return id }
+        return nil
+    }
+
     private func submit(to column: TaskColumn, now: Date) {
         var day: Date?
         var list: String?
@@ -596,6 +617,7 @@ struct TasksView: View {
         case .list(let id): list = id
         case .upcoming, .done: break  // Upcoming takes it as typed, undated if it names no day
         }
+        list = pickedList ?? list
         var added = false
         withAnimation(moving) { added = tasks.add(draft, day: day, list: list) }
         if added { draft = "" }  // the field stays open for the next one
@@ -899,7 +921,7 @@ private struct TaskCard: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 2)
-                .accessibilityLabel("Complete \(task.title)")
+                .accessibilityLabel("Terminer \(task.title)")
                 VStack(alignment: .leading, spacing: 3) {
                     if editing { field } else { titleLine }
                     if expanded { fullDetails } else { details }
@@ -926,8 +948,8 @@ private struct TaskCard: View {
         .contentShape(shape)
         .onHover { hovering = $0 }
         .contextMenu { menuItems }
-        .accessibilityAction(named: "Rename") { renaming = task.id }
-        .accessibilityAction(named: "Block Time in Calendar") { tasks.blockTime(for: task) }
+        .accessibilityAction(named: "Renommer") { renaming = task.id }
+        .accessibilityAction(named: "Réserver dans le calendrier") { tasks.blockTime(for: task) }
     }
 
     /// The title on one line; opened, on as many as it takes. Any priority marks lead its first
@@ -960,7 +982,7 @@ private struct TaskCard: View {
                         if dueNow {
                             ViewThatFits(in: .horizontal) {
                                 Text(due)
-                                Text(look == .console ? "due now" : "Due now")
+                                Text(look == .console ? "à faire" : "À faire maintenant")
                             }
                         } else {
                             Text(due)
@@ -986,7 +1008,7 @@ private struct TaskCard: View {
         guard let due = task.due else { return nil }
         let console = look == .console
         let time = taskClock(due, twentyFour: console)
-        if dueNow { return console ? "due now \(time)" : "Due now · \(time)" }
+        if dueNow { return console ? "à faire \(time)" : "À faire · \(time)" }
         let calendar = Calendar.current
         let ownDay: Bool =
             switch spot {
@@ -1036,15 +1058,15 @@ private struct TaskCard: View {
             } label: {
                 ThemeSymbol("pencil").frame(width: 18, height: 18)
             }
-            .help("Rename")
-            .accessibilityLabel("Rename")
+            .help("Renommer")
+            .accessibilityLabel("Renommer")
             Button {
                 tasks.blockTime(for: task)
             } label: {
                 ThemeSymbol("calendar.badge.plus").frame(width: 18, height: 18)
             }
-            .help("Block \(tasks.blockMinutes) min in Calendar")
-            .accessibilityLabel("Block \(tasks.blockMinutes) minutes in Calendar")
+            .help("Réserver \(tasks.blockMinutes) min dans le calendrier")
+            .accessibilityLabel("Réserver \(tasks.blockMinutes) minutes dans le calendrier")
             Menu {
                 menuItems
             } label: {
@@ -1055,8 +1077,8 @@ private struct TaskCard: View {
             .menuStyle(.button)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("More")
-            .accessibilityLabel("More")
+            .help("Plus")
+            .accessibilityLabel("Plus")
         }
         .buttonStyle(PressableButtonStyle())
         .themeFont(.body, size: 12)
@@ -1109,8 +1131,8 @@ private struct TaskCard: View {
         let minutes = TasksFeature.snoozeMinutes
         let console = look == .console
         return ViewThatFits(in: .horizontal) {
-            nowButtons { Text(console ? "[snooze \(minutes)m]" : "Snooze \(minutes) min") }
-            nowButtons { Text(console ? "[snooze]" : "Snooze") }
+            nowButtons { Text(console ? "[snooze \(minutes)m]" : "Reporter de \(minutes) min") }
+            nowButtons { Text(console ? "[snooze]" : "Reporter") }
             nowButtons { Text(console ? "[+\(minutes)m]" : "+\(minutes) min") }
             nowButtons { ThemeSymbol("moon.zzz.fill") }
         }
@@ -1122,13 +1144,13 @@ private struct TaskCard: View {
         let glass = look == .glass
         return HStack(spacing: 5) {
             Button(action: tick) {
-                Text(look == .console ? "done \u{23CE}" : "Done")
+                Text(look == .console ? "done \u{23CE}" : "Terminé")
                     .foregroundStyle(glass ? theme.surface.color.color : theme.color(.onAccent))
                     .padding(.horizontal, 9)
                     .frame(height: 22)
                     .background(glass ? theme.color(.ink) : theme.color(.accent), in: shape)
             }
-            .accessibilityLabel("Done")
+            .accessibilityLabel("Terminé")
             Button {
                 tasks.snooze(task)
             } label: {
@@ -1138,8 +1160,8 @@ private struct TaskCard: View {
                     .frame(height: 22)
                     .themePlatter(look == .console ? 0 : 0.1, in: shape)
             }
-            .help("Snooze for \(TasksFeature.snoozeMinutes) minutes")
-            .accessibilityLabel("Snooze for \(TasksFeature.snoozeMinutes) minutes")
+            .help("Reporter de \(TasksFeature.snoozeMinutes) minutes")
+            .accessibilityLabel("Reporter de \(TasksFeature.snoozeMinutes) minutes")
         }
         .buttonStyle(PressableButtonStyle())
         .themeFont(look.detailRole, size: 11, weight: .semibold)
@@ -1196,28 +1218,28 @@ private struct TaskCard: View {
         .fixedSize()
         .themeFont(.body, size: 11)
         .padding(5)
-        .help("More")
+        .help("Plus")
     }
 
     @ViewBuilder private var menuItems: some View {
-        Button("Rename") { renaming = task.id }
-        Menu("Due") {
+        Button("Renommer") { renaming = task.id }
+        Menu("Échéance") {
             ForEach(DueChoice.allCases) { choice in
                 Button(choice.name) { tasks.setDue(task, to: choice) }
             }
         }
         Picker(
-            "Priority",
+            "Priorité",
             selection: Binding(get: { task.priority }, set: { tasks.setPriority(task, to: $0) })
         ) {
             ForEach(TaskPriority.allCases, id: \.self) { priority in
-                Text(priority == .none ? "None" : "\(priority.name) \(priority.marks)").tag(priority)
+                Text(priority == .none ? "Aucune" : "\(priority.name) \(priority.marks)").tag(priority)
             }
         }
         .pickerStyle(.menu)
         if tasks.lists.count > 1 {
             Picker(
-                "List",
+                "Liste",
                 selection: Binding(get: { task.listID ?? "" }, set: { tasks.move(task, toList: $0) })
             ) {
                 ForEach(tasks.lists) { list in
@@ -1226,13 +1248,13 @@ private struct TaskCard: View {
             }
             .pickerStyle(.menu)
         }
-        Button("Block \(tasks.blockMinutes) Min in Calendar") { tasks.blockTime(for: task) }
+        Button("Réserver \(tasks.blockMinutes) min dans le calendrier") { tasks.blockTime(for: task) }
         Divider()
-        Button("Delete", role: .destructive) { tasks.delete(task) }
+        Button("Supprimer", role: .destructive) { tasks.delete(task) }
     }
 
     private var field: some View {
-        TextField("Task", text: $title, prompt: theme.prompt("Task", .callout))
+        TextField("Rappel", text: $title, prompt: theme.prompt("Rappel", .callout))
             .textFieldStyle(.plain)
             .themeFont(look.titleRole, size: look.titleSize)
             .focused($focused)
@@ -1329,9 +1351,9 @@ private func taskClock(_ date: Date, twentyFour: Bool) -> String {
 private func taskDayName(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
     let today = calendar.startOfDay(for: now)
     switch calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: date)).day ?? 0 {
-    case 0: return "Today"
-    case 1: return "Tomorrow"
-    case -1: return "Yesterday"
+    case 0: return "Aujourd'hui"
+    case 1: return "Demain"
+    case -1: return "Hier"
     case -6...6: return date.formatted(.dateTime.weekday(.abbreviated))
     default: return date.formatted(.dateTime.day().month(.abbreviated))
     }
@@ -1339,9 +1361,9 @@ private func taskDayName(_ date: Date, now: Date, calendar: Calendar = .current)
 
 /// A day's heading in Upcoming: "Tomorrow", "Mon 23" within the week, "Jun 3" after, or "No date".
 private func taskDayTitle(_ spot: TaskSpot, now: Date, calendar: Calendar = .current) -> String {
-    guard case .day(let day?) = spot else { return "No date" }
+    guard case .day(let day?) = spot else { return "Sans date" }
     let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: day).day ?? 0
-    if offset == 1 { return "Tomorrow" }
+    if offset == 1 { return "Demain" }
     guard offset < 7 else { return day.formatted(.dateTime.day().month(.abbreviated)) }
     return "\(day.formatted(.dateTime.weekday(.abbreviated))) \(calendar.component(.day, from: day))"
 }

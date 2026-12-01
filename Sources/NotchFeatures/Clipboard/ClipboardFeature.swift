@@ -103,7 +103,7 @@ public final class ClipboardFeature: NotchFeature {
     public convenience init() {
         self.init(
             pasteboard: .general, defaults: .standard, storeURL: AppSupport.file("clipboard.json"),
-            imagesURL: AppSupport.file("Clipboard"),
+            imagesURL: AppSupport.file("Presse-papiers"),
             frontmostApp: {
                 let app = NSWorkspace.shared.frontmostApplication
                 return (app?.bundleIdentifier, app?.localizedName)

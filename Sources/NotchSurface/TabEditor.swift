@@ -170,10 +170,10 @@ struct EditingRow: View {
             .help(feature.title)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(feature.title)
-            .accessibilityHint("Drag to move it, or down to keep it in the drawer.")
-            .accessibilityAction(named: "Move Left") { editor.move(feature, by: -1) }
-            .accessibilityAction(named: "Move Right") { editor.move(feature, by: 1) }
-            .accessibilityAction(named: "Keep in the Drawer") { editor.hide(feature) }
+            .accessibilityHint("Glisse pour déplacer, ou vers le bas pour le ranger.")
+            .accessibilityAction(named: "Déplacer à gauche") { editor.move(feature, by: -1) }
+            .accessibilityAction(named: "Déplacer à droite") { editor.move(feature, by: 1) }
+            .accessibilityAction(named: "Garder dans le tiroir") { editor.hide(feature) }
     }
 }
 
@@ -191,7 +191,7 @@ struct EditingTile: View {
         TileLabel(title: feature.title, compact: compact) {
             AppIcon(feature: feature, compact: compact)
                 .overlay(alignment: .topTrailing) {
-                    EditBadge(symbol: "plus", tint: .green, label: "Add \(feature.title) to the row") {
+                    EditBadge(symbol: "plus", tint: .green, label: "Ajouter \(feature.title) à la barre") {
                         editor.show(feature)
                     }
                     .offset(x: 5, y: -5)
@@ -202,10 +202,10 @@ struct EditingTile: View {
         .contentShape(Rectangle())
         .onTapGesture { editor.show(feature) }
         .gesture(editor.dragging(feature, fromRow: false))
-        .help(off ? "Turn \(feature.title) on and add it to the row" : "Add \(feature.title) to the row")
+        .help(off ? "Activer \(feature.title) et l'ajouter" : "Ajouter \(feature.title) à la barre")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(off ? "\(feature.title), off" : feature.title)
-        .accessibilityHint("Adds it to the tab row.")
+        .accessibilityLabel(off ? "\(feature.title), désactivé" : feature.title)
+        .accessibilityHint("L'ajoute à la barre d'onglets.")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { editor.show(feature) }
     }
@@ -241,7 +241,7 @@ struct DoneButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text("Done")
+            Text("Terminé")
                 .themeFont(.body, size: 11, weight: .semibold)
                 .foregroundStyle(theme.surface.color.color)
                 .padding(.horizontal, 12)
@@ -250,7 +250,7 @@ struct DoneButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help("Done editing tabs")
+        .help("Terminer la modification")
     }
 }
 

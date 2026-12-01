@@ -35,7 +35,7 @@ struct CalendarView: View {
     var body: some View {
         if calendar.access != .granted {
             EventAccessView(
-                access: calendar.access, symbol: "calendar", what: "calendars", settingsPane: "Privacy_Calendars",
+                access: calendar.access, symbol: "calendar", what: "calendriers", settingsPane: "Privacy_Calendars",
                 request: calendar.requestAccess)
         } else {
             GeometryReader { proxy in
@@ -119,7 +119,7 @@ struct CalendarView: View {
             onAccent
             ? theme.color(.onAccent)
             : day == today ? Color.red : day < today && !chosen ? theme.color(.secondary) : theme.color(.ink)
-        let count = events.isEmpty ? "no events" : events.count == 1 ? "1 event" : "\(events.count) events"
+        let count = events.isEmpty ? "aucun événement" : events.count == 1 ? "1 événement" : "\(events.count) événements"
         let name = day.formatted(.dateTime.weekday(.wide).month(.wide).day())
         let weekday = Text(day, format: .dateTime.weekday(compact ? .narrow : .abbreviated))
             .textCase(.uppercase)
@@ -189,8 +189,8 @@ struct CalendarView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressableButtonStyle())
-        .help(ahead ? "Next week" : "Previous week")
-        .accessibilityLabel(ahead ? "Next week" : "Previous week")
+        .help(ahead ? "Semaine suivante" : "Semaine précédente")
+        .accessibilityLabel(ahead ? "Semaine suivante" : "Semaine précédente")
     }
 
     private func go(by days: Int) {
@@ -264,25 +264,25 @@ struct CalendarView: View {
     private func header(isToday: Bool, count: Int, earlier: Int) -> some View {
         let summary =
             isToday && count > 0
-            ? "\(count - earlier) left" : count == 0 ? "no events" : count == 1 ? "1 event" : "\(count) events"
+            ? "\(count - earlier) restants" : count == 0 ? "aucun événement" : count == 1 ? "1 événement" : "\(count) événements"
         return HStack(alignment: .firstTextBaseline, spacing: 7) {
             Button(action: calendar.openCalendarApp) {
                 Text(calendar.day, format: .dateTime.weekday(.wide))
                     .themeFont(.display, size: 14, weight: .semibold)
             }
             .buttonStyle(.plain)
-            .help("Open Calendar")
+            .help("Ouvrir Calendrier")
             Text("\(calendar.day.formatted(.dateTime.month(.abbreviated).day())) · \(summary)")
                 .themeFont(.body, size: 11)
                 .foregroundStyle(.themeSecondary)
                 .lineLimit(1)
             Spacer(minLength: 4)
             if !isToday {
-                Button("Today") { go(to: .now) }
+                Button("Aujourd'hui") { go(to: .now) }
                     .buttonStyle(.plain)
                     .themeFont(.body, size: 11, weight: .semibold)
                     .foregroundStyle(.themeSecondary)
-                    .help("Back to today")
+                    .help("Revenir à aujourd'hui")
             }
             if earlier > 0 { earlierButton(earlier) }
         }
@@ -296,7 +296,7 @@ struct CalendarView: View {
             withAnimation(spring) { showsEarlier.toggle() }
         } label: {
             HStack(spacing: 3) {
-                Text("\(count) earlier")
+                Text("\(count) passés")
                 ThemeSymbol("chevron.right")
                     .imageScale(.small)
                     .rotationEffect(.degrees(showsEarlier ? -90 : 90))
@@ -306,11 +306,11 @@ struct CalendarView: View {
         .buttonStyle(.plain)
         .themeFont(.body, size: 11, weight: .medium)
         .foregroundStyle(.themeSecondary)
-        .help(showsEarlier ? "Fold the finished events away" : "Show the finished events")
+        .help(showsEarlier ? "Replier les événements terminés" : "Voir les événements terminés")
     }
 
     private func emptyLine(isToday: Bool, any: Bool) -> some View {
-        Text(isToday ? (any ? "Nothing else today" : "Nothing today. Enjoy the free time.") : "Nothing planned")
+        Text(isToday ? (any ? "Plus rien aujourd'hui" : "Rien aujourd'hui. Profite.") : "Rien de prévu")
             .themeFont(.body, size: 12)
             .foregroundStyle(.themeSecondary)
             .padding(.leading, 8)
@@ -319,8 +319,10 @@ struct CalendarView: View {
 
     @ViewBuilder private func eventRow(_ event: DayEvent, now: Date, isNext: Bool, compact: Bool) -> some View {
         if editing == event.id {
-            EventEditor(event: event) { title, start, end in
-                if calendar.update(event, title: title, start: start, end: end) {
+            EventEditor(
+                event: event, calendars: calendar.writableCalendars, calendarID: calendar.calendarID(of: event)
+            ) { title, start, end, calendarID in
+                if calendar.update(event, title: title, start: start, end: end, calendarID: calendarID) {
                     withAnimation(spring) { editing = nil }
                 }
             } cancel: {
@@ -343,7 +345,7 @@ struct CalendarView: View {
         VStack(alignment: .leading, spacing: 0) {
             tasksTitle(tasks.count)
             if tasks.isEmpty {
-                Text("Nothing due")
+                Text("Rien à échéance")
                     .themeFont(.body, size: 11)
                     .foregroundStyle(.themeTertiary)
                     .frame(height: 20)
@@ -365,8 +367,8 @@ struct CalendarView: View {
 
     private func tasksTitle(_ count: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("Tasks").themeFont(.display, size: 13, weight: .semibold)
-            if count > 0 { Text("\(count) left").themeFont(.body, size: 11).foregroundStyle(.themeSecondary) }
+            Text("Rappels").themeFont(.display, size: 13, weight: .semibold)
+            if count > 0 { Text("\(count) à faire").themeFont(.body, size: 11).foregroundStyle(.themeSecondary) }
         }
         .frame(height: 22)
         .accessibilityElement(children: .combine)
@@ -384,7 +386,7 @@ struct CalendarView: View {
                 TaskBox(color: task.color?.color).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Complete \(task.title)")
+            .accessibilityLabel("Terminer \(task.title)")
             Button {
                 calendar.open(task)
             } label: {
@@ -403,8 +405,8 @@ struct CalendarView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Open this task")
-            .accessibilityLabel("Open \(task.title)")
+            .help("Ouvrir ce rappel")
+            .accessibilityLabel("Ouvrir \(task.title)")
         }
         .padding(.horizontal, 4)
         .frame(height: 22)
@@ -436,7 +438,7 @@ struct CalendarView: View {
 
     /// Adds an event from plain words. In an empty field the arrows choose the day, with Shift the week.
     private func field(compact: Bool) -> some View {
-        let placeholder = "Add in plain words: \u{201C}Lunch tomorrow 1pm for 1h\u{201D}"
+        let placeholder = "Ex. : « Déjeuner demain 13h pendant 1h »"
         return HStack(spacing: 7) {
             ThemeSymbol("plus")
                 .themeFont(.body, size: 11, weight: .semibold)
@@ -454,6 +456,10 @@ struct CalendarView: View {
                     go(by: press.key == .leftArrow ? -step : step)
                     return .handled
                 }
+            CalendarPicker(choices: calendar.writableCalendars, selected: calendar.newEventCalendar?.id) {
+                calendar.newEventCalendarID = $0
+            }
+            .frame(maxWidth: 130, alignment: .trailing)
             if let notice = calendar.notice {
                 Text(notice)
                     .themeFont(.body, size: 11, weight: .medium)
@@ -484,9 +490,9 @@ private let usesTwelveHours =
 /// "in 8 min", "in 1 h 20 min", or "now" once it has started; rounded up, as a countdown is.
 private func countdown(to start: Date, now: Date) -> String {
     let minutes = Int((start.timeIntervalSince(now) / 60).rounded(.up))
-    guard minutes > 0 else { return "now" }
+    guard minutes > 0 else { return "en cours" }
     let (hours, rest) = minutes.quotientAndRemainder(dividingBy: 60)
-    return hours == 0 ? "in \(minutes) min" : rest == 0 ? "in \(hours) h" : "in \(hours) h \(rest) min"
+    return hours == 0 ? "dans \(minutes) min" : rest == 0 ? "dans \(hours) h" : "dans \(hours) h \(rest) min"
 }
 
 /// A calendar's color as a dot: round, or square in a theme whose controls are square.
@@ -586,22 +592,22 @@ private struct EventRow: View {
         }
         .onTapGesture(count: 2) { if event.isEditable { edit() } }
         .contextMenu {
-            if event.isEditable { Button("Edit", action: edit) }
+            if event.isEditable { Button("Modifier", action: edit) }
             if let meeting = event.meeting {
-                Button("Join \(meeting.service)") { calendar.join(event) }.disabled(!joinable)
-                Button("Copy Link") { calendar.copyLink(event) }
+                Button("Rejoindre \(meeting.service)") { calendar.join(event) }.disabled(!joinable)
+                Button("Copier le lien") { calendar.copyLink(event) }
             }
             if event.isEditable {
                 Divider()
-                Button("Delete Event", role: .destructive) { calendar.delete(event) }
+                Button("Supprimer l'événement", role: .destructive) { calendar.delete(event) }
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityActions {
-            if joinable { Button("Join") { calendar.join(event) } }
+            if joinable { Button("Rejoindre") { calendar.join(event) } }
             if event.isEditable {
-                Button("Edit", action: edit)
-                Button("Delete") { calendar.delete(event) }
+                Button("Modifier", action: edit)
+                Button("Supprimer") { calendar.delete(event) }
             }
         }
     }
@@ -610,7 +616,7 @@ private struct EventRow: View {
     private var when: Text {
         let day = calendar.day
         let next = Calendar.current.date(byAdding: .day, value: 1, to: day) ?? day
-        if event.isAllDay || event.start < day && event.end >= next { return Text("All day") }
+        if event.isAllDay || event.start < day && event.end >= next { return Text("Toute la journée") }
         if event.start < day { return Text("\u{2013}\(clock(event.end))") }
         return Text(clock(event.start))
     }
@@ -656,8 +662,8 @@ private struct EventRow: View {
             Button(action: edit) {
                 ThemeSymbol("pencil").contentShape(Rectangle())
             }
-            .help("Edit")
-            .accessibilityLabel("Edit")
+            .help("Modifier")
+            .accessibilityLabel("Modifier")
             Button {
                 if confirming {
                     calendar.delete(event)
@@ -668,7 +674,7 @@ private struct EventRow: View {
                 }
             } label: {
                 if confirming {
-                    Text("Delete")
+                    Text("Supprimer")
                         .themeFont(.body, size: 10.5, weight: .semibold)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
@@ -678,8 +684,8 @@ private struct EventRow: View {
                     ThemeSymbol("trash").contentShape(Rectangle())
                 }
             }
-            .help(confirming ? "Click again to delete" : "Delete")
-            .accessibilityLabel("Delete")
+            .help(confirming ? "Clique encore pour supprimer" : "Supprimer")
+            .accessibilityLabel("Supprimer")
         }
         .buttonStyle(.plain)
         .themeFont(.body, size: 11)
@@ -699,7 +705,7 @@ private struct EventRow: View {
         return Button {
             calendar.join(event)
         } label: {
-            ThemeLabel("Join", symbol: "video.fill")
+            ThemeLabel("Rejoindre", symbol: "video.fill")
                 .themeFont(.body, size: 10.5, weight: .semibold)
                 .imageScale(.small)
                 .foregroundStyle(fill?.ink ?? theme.color(.ink))
@@ -713,7 +719,7 @@ private struct EventRow: View {
         }
         .buttonStyle(PressableButtonStyle())
         .keyboardShortcut(isNext ? KeyboardShortcut("j", modifiers: .command) : nil)
-        .help("Join on \(meeting.service)\(isNext ? " (\u{2318}J)" : ""). Right-click to copy the link.")
+        .help("Rejoindre sur \(meeting.service)\(isNext ? " (\u{2318}J)" : ""). Clic droit pour copier le lien.")
     }
 }
 
@@ -721,7 +727,8 @@ private struct EventRow: View {
 /// its days). Moving the start keeps the length. Return or Save saves; Cancel leaves it as it was.
 private struct EventEditor: View {
     let event: DayEvent
-    let save: (_ title: String, _ start: Date, _ end: Date) -> Void
+    let calendars: [CalendarChoice]
+    let save: (_ title: String, _ start: Date, _ end: Date, _ calendarID: String?) -> Void
     let cancel: () -> Void
 
     @Environment(\.theme) private var theme
@@ -731,11 +738,16 @@ private struct EventEditor: View {
     @State private var end: Date
     @FocusState private var focused: Bool
 
+    @State private var calendarID: String?
+
     init(
-        event: DayEvent, save: @escaping (_ title: String, _ start: Date, _ end: Date) -> Void,
+        event: DayEvent, calendars: [CalendarChoice], calendarID: String?,
+        save: @escaping (_ title: String, _ start: Date, _ end: Date, _ calendarID: String?) -> Void,
         cancel: @escaping () -> Void
     ) {
         self.event = event
+        self.calendars = calendars
+        _calendarID = State(initialValue: calendarID)
         self.save = save
         self.cancel = cancel
         _title = State(initialValue: event.title)
@@ -753,15 +765,19 @@ private struct EventEditor: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 CalendarDot(color: event.color?.color ?? theme.color(.ink), size: 7)
-                TextField("Title", text: $title)
+                TextField("Titre", text: $title)
                     .textFieldStyle(.plain)
                     .themeFont(.display, size: 12.5, weight: .semibold)
                     .focused($focused)
                     .takesKeyboard(true)
-                    .onSubmit { if canSave { save(title, start, end) } }
+                    .onSubmit { if canSave { save(title, start, end, calendarID) } }
                 buttons
             }
-            HStack(spacing: 6) { when }
+            HStack(spacing: 6) {
+                when
+                Spacer(minLength: 4)
+                CalendarPicker(choices: calendars, selected: calendarID) { calendarID = $0 }
+            }
                 .padding(.leading, 15)  // under the title, past the dot
                 .datePickerStyle(.field)
                 .labelsHidden()
@@ -778,20 +794,20 @@ private struct EventEditor: View {
 
     @ViewBuilder private var when: some View {
         if event.isAllDay {
-            Text("All day").themeFont(.body, .caption).foregroundStyle(.themeSecondary)
+            Text("Toute la journée").themeFont(.body, .caption).foregroundStyle(.themeSecondary)
         } else {
-            DatePicker("Starts", selection: $start, displayedComponents: [.date, .hourAndMinute])
+            DatePicker("Début", selection: $start, displayedComponents: [.date, .hourAndMinute])
             Text("\u{2013}").foregroundStyle(.themeSecondary)
-            DatePicker("Ends", selection: $end, displayedComponents: .hourAndMinute)
+            DatePicker("Fin", selection: $end, displayedComponents: .hourAndMinute)
         }
     }
 
     @ViewBuilder private var buttons: some View {
-        Button("Cancel", action: cancel)
+        Button("Annuler", action: cancel)
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
             .themePlatter(0.1, in: Capsule())
-        Button("Save") { save(title, start, end) }
+        Button("Enregistrer") { save(title, start, end, calendarID) }
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
             .themePlatter(canSave ? 0.25 : 0.08, in: Capsule())

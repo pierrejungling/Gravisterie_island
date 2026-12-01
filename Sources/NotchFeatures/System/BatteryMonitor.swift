@@ -73,7 +73,7 @@ public final class BatteryMonitor {
         }
         if new.onAC, !old.onAC { return activity("battery.100percent.bolt", "\(new.percent)%") }
         if !new.onAC, old.onAC { return activity(symbol(for: new.percent), "\(new.percent)%") }
-        if new.charged, !old.charged { return activity("battery.100percent", "Full") }
+        if new.charged, !old.charged { return activity("battery.100percent", "Pleine") }
         if !new.onAC, let threshold = [20, 10].first(where: { old.percent > $0 && new.percent <= $0 }) {
             return activity(threshold == 10 ? "battery.0percent" : "battery.25percent", "\(new.percent)%")
         }

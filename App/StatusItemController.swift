@@ -24,7 +24,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         menu.addItem(.sectionHeader(title: "ILoveNotch \(Updater.version)"))
-        menu.addItem(menuItem("Settings…", symbol: "gearshape", #selector(showSettings), key: ","))
+        menu.addItem(menuItem("Réglages…", symbol: "gearshape", #selector(showSettings), key: ","))
         for item in updateItems() { menu.addItem(item) }
         menu.addItem(.separator())
         menu.addItem(menuItem("About ILoveNotch", symbol: "info.circle", #selector(showAbout)))
@@ -34,7 +34,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             menu.addItem(menuItem("Sponsor ILoveNotch…", symbol: "heart", #selector(sponsor)))
         #endif
         menu.addItem(.separator())
-        let quit = NSMenuItem(title: "Quit ILoveNotch", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "Quitter ILoveNotch", action: #selector(NSApplication.terminate), keyEquivalent: "q")
         quit.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)
         menu.addItem(quit)
     }
@@ -45,11 +45,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         #else
             let symbol = "arrow.triangle.2.circlepath"
             guard updater.sourceDirectory != nil else {
-                return [menuItem("Check for Updates…", symbol: symbol, #selector(checkForUpdates))]
+                return [menuItem("Voir les versions officielles…", symbol: symbol, #selector(checkForUpdates))]
             }
             switch updater.state {
             case .idle:
-                return [menuItem("Update ILoveNotch", symbol: symbol, #selector(update))]
+                return [menuItem("Recompiler ILoveNotch", symbol: symbol, #selector(update))]
             case .updating:
                 let item = menuItem("Updating ILoveNotch…", symbol: symbol, nil)
                 item.isEnabled = false

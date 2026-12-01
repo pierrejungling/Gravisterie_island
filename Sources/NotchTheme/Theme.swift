@@ -146,6 +146,8 @@ public struct Theme: Decodable, Identifiable, Sendable {
                 case dots
                 /// Hairlines both ways, like graph paper.
                 case grid
+                /// Moving contour lines, as La Gravisterie draws them; `spacing` is the relief's cell.
+                case topo
             }
         }
     }

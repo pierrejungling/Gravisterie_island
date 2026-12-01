@@ -97,16 +97,16 @@ public enum HomeTile: String, CaseIterable, Sendable {
     /// Its name in the Add Tile picker.
     var title: String {
         switch self {
-        case .music: "Now Playing"
-        case .event: "Next Event"
-        case .tasks: "Tasks"
-        case .usage: "AI Usage"
-        case .timer: "Timer"
+        case .music: "En lecture"
+        case .event: "Prochain événement"
+        case .tasks: "Rappels"
+        case .usage: "Usage IA"
+        case .timer: "Minuteur"
         case .script: "Script"
-        case .notes: "Latest Note"
-        case .clipboard: "Recent Copies"
-        case .shortcuts: "Shortcuts"
-        case .network: "Network"
+        case .notes: "Dernière note"
+        case .clipboard: "Copies récentes"
+        case .shortcuts: "Raccourcis"
+        case .network: "Réseau"
         }
     }
 
@@ -145,10 +145,10 @@ struct TileSize: Hashable, Sendable {
     /// "Wide", as the Add Tile picker says it.
     var name: String {
         switch (columns, rows) {
-        case (1, 1): "Small"
-        case (1, _): "Tall"
-        case (_, 1): "Wide"
-        default: "Large"
+        case (1, 1): "Petite"
+        case (1, _): "Haute"
+        case (_, 1): "Grande"
+        default: "Grande"
         }
     }
 }

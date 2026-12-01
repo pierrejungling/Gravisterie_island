@@ -25,7 +25,7 @@ public struct TaskItem: Identifiable, Hashable, Sendable {
 
     init(_ reminder: EKReminder) {
         id = reminder.calendarItemIdentifier
-        title = reminder.title ?? "Untitled"
+        title = reminder.title ?? "Sans titre"
         notes = reminder.notes?.trimmingCharacters(in: .whitespacesAndNewlines)
         if notes?.isEmpty == true { notes = nil }
         let components = reminder.dueDateComponents
@@ -150,11 +150,11 @@ public enum DueChoice: String, CaseIterable, Identifiable, Sendable {
 
     public var name: String {
         switch self {
-        case .today: "Today"
-        case .tomorrow: "Tomorrow"
-        case .weekend: "This Weekend"
-        case .nextWeek: "Next Week"
-        case .none: "No Date"
+        case .today: "Aujourd'hui"
+        case .tomorrow: "Demain"
+        case .weekend: "Ce week-end"
+        case .nextWeek: "Semaine prochaine"
+        case .none: "Sans date"
         }
     }
 
@@ -292,7 +292,7 @@ public final class TasksFeature: NotchFeature {
                 guard let items = byList[id], let first = items.first else { return nil }
                 let list = lists.first { $0.id == id }
                 return TaskSection(
-                    id: "list-\(id)", title: list?.title ?? first.listTitle ?? "Other",
+                    id: "list-\(id)", title: list?.title ?? first.listTitle ?? "Autre",
                     color: list?.color ?? first.color, tasks: items)
             }
         }
@@ -320,7 +320,7 @@ public final class TasksFeature: NotchFeature {
     /// were dragged into, then soonest due first.
     public func columns(now: Date = .now, calendar: Calendar = .current) -> [TaskColumn] {
         let finished = completed.filter { $0.completed.map { calendar.isDate($0, inSameDayAs: now) } ?? false }
-        let done = TaskColumn(kind: .done, title: "Done", runs: [TaskRun(spot: .done, tasks: finished)])
+        let done = TaskColumn(kind: .done, title: "Terminé", runs: [TaskRun(spot: .done, tasks: finished)])
         if groupsByList {
             // Every shown list gets a column, so an empty one can still be added to.
             let sections = sections(now: now)
@@ -350,8 +350,8 @@ public final class TasksFeature: NotchFeature {
         let undated = open.filter { $0.due == nil }
         if !undated.isEmpty { days.append(TaskRun(spot: .day(nil), tasks: placed(undated))) }
         return [
-            TaskColumn(kind: .today, title: "Today", runs: [TaskRun(spot: .today, tasks: placed(today))]),
-            TaskColumn(kind: .upcoming, title: "Upcoming", runs: days), done,
+            TaskColumn(kind: .today, title: "Aujourd'hui", runs: [TaskRun(spot: .today, tasks: placed(today))]),
+            TaskColumn(kind: .upcoming, title: "À venir", runs: days), done,
         ]
     }
 
@@ -572,7 +572,7 @@ public final class TasksFeature: NotchFeature {
         if alerting?.id == task.id { alerting = nil }
         let due = Date.now.addingTimeInterval(TimeInterval(Self.snoozeMinutes * 60))
         change(task) { Self.setDue(due, hasTime: true, alert: true, on: $0) }
-        show(notice: "Snoozed for \(Self.snoozeMinutes) min")
+        show(notice: "Reporté de \(Self.snoozeMinutes) min")
     }
 
     public func dismissAlert() { alerting = nil }
@@ -600,12 +600,12 @@ public final class TasksFeature: NotchFeature {
                     if granted {
                         self.addBlock(for: task)
                     } else {
-                        self.show(notice: "Calendar access is off")
+                        self.show(notice: "Accès au calendrier désactivé")
                     }
                 }
             }
         case .denied:
-            show(notice: "Allow Calendars access in System Settings to block time")
+            show(notice: "Autorise les calendriers dans Réglages Système")
         }
     }
 
@@ -618,6 +618,20 @@ public final class TasksFeature: NotchFeature {
         lists = eventStore.store.calendars(for: .reminder)
             .map { ReminderList(id: $0.calendarIdentifier, title: $0.title, color: RGB($0.cgColor)) }
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    /// The Reminders lists that take new reminders, by account then name.
+    public var writableLists: [CalendarChoice] {
+        guard access == .granted, EventAccess(.reminder) == .granted else { return [] }
+        return eventStore.store.calendars(for: .reminder)
+            .filter(\.allowsContentModifications)
+            .map(CalendarChoice.init)
+            .sorted(by: CalendarChoice.order)
+    }
+
+    /// The list a new reminder goes to when none is picked or named.
+    func targetList(_ column: String?) -> String? {
+        column ?? listID ?? eventStore.store.defaultCalendarForNewReminders()?.calendarIdentifier
     }
 
     /// Shows the given tasks as if access were granted. For tests and snapshots only.
@@ -675,7 +689,7 @@ public final class TasksFeature: NotchFeature {
     private func addBlock(for task: TaskItem) {
         let store = eventStore.store
         guard let calendar = store.defaultCalendarForNewEvents else {
-            show(notice: "No calendar to add the block to")
+            show(notice: "Aucun calendrier disponible")
             return
         }
         let event = EKEvent(eventStore: store)
@@ -683,14 +697,14 @@ public final class TasksFeature: NotchFeature {
         event.calendar = calendar
         event.startDate = TaskItem.blockStart(for: task, now: .now)
         event.endDate = event.startDate.addingTimeInterval(TimeInterval(blockMinutes * 60))
-        event.notes = "Time set aside for a task from Reminders."
+        event.notes = "Temps réservé pour un rappel."
         do {
             try store.save(event, span: .thisEvent, commit: true)
             let time = event.startDate.formatted(date: .omitted, time: .shortened)
-            show(notice: "Blocked \(blockMinutes) min at \(time)")
+            show(notice: "\(blockMinutes) min réservées à \(time)")
         } catch {
             Log.features.error("Couldn't add a time block: \(error.localizedDescription, privacy: .public)")
-            show(notice: "Couldn't add it to Calendar")
+            show(notice: "Impossible de l'ajouter au calendrier")
         }
     }
 

@@ -14,23 +14,23 @@ public enum NotchAnimationStyle: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .spring: "Spring"
-        case .jelly: "Jelly"
+        case .spring: "Ressort"
+        case .jelly: "Gelée"
         case .pop: "Pop"
-        case .smooth: "Smooth"
-        case .snappy: "Snappy"
-        case .instant: "Instant"
+        case .smooth: "Fluide"
+        case .snappy: "Vif"
+        case .instant: "Instantané"
         }
     }
 
     public var summary: String {
         switch self {
-        case .spring: "A balanced spring with a hint of bounce."
-        case .jelly: "Squashes wide, stretches down, and wobbles into place."
-        case .pop: "Springs up from slightly smaller with a quick bounce."
-        case .smooth: "Eases in and out, no bounce."
-        case .snappy: "Quick and crisp."
-        case .instant: "No animation."
+        case .spring: "Un ressort équilibré avec un léger rebond."
+        case .jelly: "S'élargit, s'étire puis se stabilise."
+        case .pop: "Grandit avec un rebond rapide."
+        case .smooth: "Transition douce, sans rebond."
+        case .snappy: "Rapide et net."
+        case .instant: "Aucune animation."
         }
     }
 }
@@ -43,8 +43,8 @@ public enum NotchlessStyle: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .notch: "Notch"
-        case .pill: "Pill"
+        case .notch: "Encoche"
+        case .pill: "Pastille"
         }
     }
 }

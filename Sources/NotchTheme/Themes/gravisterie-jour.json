@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "gravisterie-jour",
+  "name": "Gravisterie jour",
+  "order": 6,
+  "appearance": "light",
+  "surface": {
+    "kind": "glass",
+    "color": "#F6F4F1",
+    "pattern": { "kind": "topo", "color": "#161412", "spacing": 14 }
+  },
+  "colors": {
+    "ink": "#161412",
+    "secondary": "#4F4841",
+    "tertiary": "#6F675E",
+    "fill": "#16141214",
+    "accent": "#9C3B2F",
+    "onAccent": "#FFFFFF",
+    "highlight": "#9C3B2F",
+    "onHighlight": "#FFFFFF",
+    "series": ["#161412", "#9C3B2F"]
+  },
+  "closed": { "ink": "#F4EFE9" },
+  "fonts": {
+    "display": { "family": "Syne", "weight": "bold" },
+    "body": { "family": "Inter" },
+    "mono": { "family": "JetBrains Mono" },
+    "numbers": { "family": "JetBrains Mono" }
+  },
+  "controls": { "style": "outline", "radius": 2, "lineColor": "#16141226", "selection": "block" },
+  "icons": { "everywhere": true, "set": "lucide", "stroke": 1.8 },
+  "radii": { "notchTop": 8, "notchBottom": 14 },
+  "tabs": "text",
+  "seekBar": { "line": 2.5, "cap": "square", "rest": "solid", "head": "block", "fill": "accent" },
+  "waveform": { "bar": 2, "gap": 2, "shape": "square", "fill": "accent" }
+}
