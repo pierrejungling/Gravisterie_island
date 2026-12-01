@@ -60,7 +60,18 @@ public final class PrinterFeature: NotchFeature {
     /// When a job was seen to end: its result stays in the closed notch for a while, as on the iPhone.
     @ObservationIgnored private var endedAt: Date?
     @ObservationIgnored private var lingering: Task<Void, Never>?
-    static let linger: TimeInterval = 600
+    /// A job that was running when the island stopped watching, such as with the screen locked.
+    @ObservationIgnored private var interrupted: String?
+    /// How long a finished or failed print stays in the closed notch, in minutes; 0 for not at all.
+    /// A new print takes its place at once.
+    var lingerMinutes: Int {
+        didSet {
+            defaults.set(lingerMinutes, forKey: Self.lingerKey)
+            scheduleRemoval()
+        }
+    }
+    static let lingerChoices = [0, 2, 5, 10, 15]
+    private static let lingerKey = "printer.lingerMinutes"
     @ObservationIgnored private var loggedStage: PrinterStatus.Stage?
     @ObservationIgnored private var loaded = false
     @ObservationIgnored private var failures = 0
@@ -73,9 +84,30 @@ public final class PrinterFeature: NotchFeature {
         self.sessions = sessions
         self.defaults = defaults
         showsCamera = defaults.bool(forKey: Self.cameraKey)
+        lingerMinutes = defaults.object(forKey: Self.lingerKey) as? Int ?? 5
     }
 
     public var view: some View { PrinterView(printer: self) }
+
+    public var settingsView: some View { PrinterSettings(printer: self) }
+
+    private var lingers: Bool {
+        endedAt.map { Date.now.timeIntervalSince($0) < Double(lingerMinutes) * 60 } ?? false
+    }
+
+    /// Takes a finished print off the closed notch when its time is up.
+    private func scheduleRemoval() {
+        lingering?.cancel()
+        updateOngoing()
+        guard let endedAt else { return }
+        let left = Double(lingerMinutes) * 60 - Date.now.timeIntervalSince(endedAt)
+        guard left > 0 else { return }
+        lingering = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(left))
+            guard !Task.isCancelled else { return }
+            self?.updateOngoing()
+        }
+    }
 
     private func start() {
         if !loaded {
@@ -90,6 +122,7 @@ public final class PrinterFeature: NotchFeature {
         connecting?.cancel()
         link.close()
         line = .connecting
+        if status.stage.isBusy { interrupted = status.file }
         status = PrinterStatus()  // what was true before sleeping may not be now
         updateOngoing()
     }
@@ -246,18 +279,13 @@ public final class PrinterFeature: NotchFeature {
         let old = status
         status = next
         if let news = next.announcement(since: old.stage) { onActivity?(news) }
-        if next.stage != old.stage {
-            let ended = old.stage.isBusy && (next.stage == .finished || next.stage == .failed)
-            endedAt = ended ? .now : nil
-            lingering?.cancel()
-            if ended {
-                lingering = Task { [weak self] in
-                    try? await Task.sleep(for: .seconds(Self.linger))
-                    guard !Task.isCancelled else { return }
-                    self?.endedAt = nil
-                    self?.updateOngoing()
-                }
-            }
+        if next.stage != old.stage, next.stage != .unknown {
+            let over = next.stage == .finished || next.stage == .failed
+            // Seen to end, whether it was being watched all along or ended while nobody was.
+            let seen = old.stage.isBusy || old.stage == .unknown && !next.file.isEmpty && interrupted == next.file
+            endedAt = over && seen ? .now : nil
+            interrupted = nil
+            scheduleRemoval()
         }
         if next.camera != old.camera { updateCamera() }
         // A new job has a new picture; the cloud may take a moment to have it.
@@ -280,7 +308,6 @@ public final class PrinterFeature: NotchFeature {
     }
 
     private func updateOngoing() {
-        let lingers = endedAt.map { Date.now.timeIntervalSince($0) < Self.linger } ?? false
         let activity = line == .live ? status.ongoing ?? (lingers ? status.pill : nil) : nil
         if (activity == nil) != (shown == nil) || status.stage != loggedStage {
             loggedStage = status.stage

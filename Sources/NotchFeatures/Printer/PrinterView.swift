@@ -108,6 +108,8 @@ struct PrinterView: View {
                     Button("\(device.name) · \(device.model)") { printer.choose(device) }
                 }
                 Divider()
+                LingerPicker(printer: printer)
+                Divider()
                 Button("Se déconnecter de Bambu Lab", role: .destructive) { printer.signOut() }
             } label: {
                 Text(printer.device.map { "\($0.name)\($0.model.isEmpty ? "" : " · \($0.model)")" } ?? "Imprimante")
@@ -361,5 +363,29 @@ struct PrinterView: View {
         return Color(
             red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255,
             blue: Double(value & 0xFF) / 255)
+    }
+}
+
+/// How long a print's result stays in the closed notch; in Settings and in the tab's menu.
+struct LingerPicker: View {
+    @Bindable var printer: PrinterFeature
+
+    var body: some View {
+        Picker("Après la fin, garder la live activity", selection: $printer.lingerMinutes) {
+            ForEach(PrinterFeature.lingerChoices, id: \.self) { minutes in
+                Text(minutes == 0 ? "Pas du tout" : "\(minutes) minutes").tag(minutes)
+            }
+        }
+    }
+}
+
+struct PrinterSettings: View {
+    let printer: PrinterFeature
+
+    var body: some View {
+        LingerPicker(printer: printer)
+        Text("Une nouvelle impression remplace tout de suite le résultat de la précédente.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
     }
 }

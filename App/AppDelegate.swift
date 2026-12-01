@@ -171,7 +171,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .notes: return section(notes.settingsView)
         case .network: return section(network.settingsView)
         case .prompter: return section(prompter.settingsView)
-        case .home, .timer, .mirror, .respire, .printer: return nil
+        case .printer: return section(printer.settingsView)
+        case .home, .timer, .mirror, .respire: return nil
         case .usage:
             #if APP_STORE
                 return nil

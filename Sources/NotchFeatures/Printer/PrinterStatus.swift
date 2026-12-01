@@ -84,39 +84,35 @@ struct PrinterStatus: Equatable {
         }
     }
 
-    // The numbers follow ha-bambulab's list of Bambu's print stages.
-    static func task(_ step: Int) -> String? {
-        switch step {
-        case 1, 40, 47, 48: "Nivelage"
-        case 2, 54: "Chauffe plateau"
-        case 7, 64: "Chauffe buse"
-        case 49, 58, 63: "Chauffe enceinte"
-        case 4: "Changement filament"
-        case 22: "Retrait filament"
-        case 24: "Chargement filament"
-        case 13, 70: "Prise d'origine"
-        case 14: "Nettoyage buse"
-        case 3, 8, 12, 18, 19, 25, 36...39, 43, 46, 51, 53, 56, 60, 61, 65: "Calibrage"
-        case 9, 10, 11, 15, 41, 42, 44, 45, 52, 55, 57, 72, 73: "Vérification"
-        case 29, 50, 69: "Refroidissement"
-        default: nil
-        }
-    }
+    // The numbers follow ha-bambulab's list of Bambu's print stages. 0, and numbers it doesn't
+    // name, leave the job's own status.
+    private static let tasks: [Int: String] = [
+        1: "Nivelage du plateau", 2: "Chauffe du plateau", 3: "Calibrage vibrations",
+        4: "Changement de filament", 7: "Chauffe de la buse", 8: "Étalonnage extrusion", 9: "Scan du plateau",
+        10: "Contrôle 1re couche", 11: "Lecture du plateau", 12: "Calibrage Micro Lidar", 13: "Prise d'origine",
+        14: "Nettoyage de la buse", 15: "Contrôle température", 18: "Calibrage Micro Lidar",
+        19: "Étalonnage du débit", 22: "Retrait du filament", 24: "Chargement du filament",
+        25: "Calibrage moteurs", 29: "Refroidissement enceinte", 31: "Test bruit moteurs",
+        36: "Contrôle de précision", 37: "Calibrage de précision", 38: "Contrôle de précision",
+        39: "Calibrage des buses", 40: "Nivelage à chaud", 41: "Contrôle fixation", 42: "Contrôle porte et capot",
+        43: "Calibrage laser", 44: "Contrôle plateforme", 45: "Contrôle caméra", 46: "Calibrage caméra",
+        47: "Nivelage, phase 1", 48: "Nivelage, phase 2", 49: "Chauffe de l'enceinte",
+        50: "Refroidissement plateau", 51: "Lignes de calibrage", 52: "Contrôle du matériau",
+        53: "Calibrage caméra", 54: "Attente du plateau", 55: "Contrôle du matériau", 56: "Calibrage du cutter",
+        57: "Mesure de surface", 58: "Préchauffage", 59: "Origine porte-lame", 60: "Calibrage caméra",
+        61: "Calibrage porte-lame", 62: "Test de la tête", 63: "Équilibrage enceinte",
+        64: "Préparation de la buse", 65: "Calibrage anti-amas", 66: "Purification de l'air",
+        67: "Mesure axe rotatif", 68: "Vers la purge", 69: "Refroidissement buse", 70: "Centrage de la tête",
+        71: "Réglage des arcs", 72: "Détection de la tête", 73: "Alignement du plateau",
+    ]
+    private static let pauses: [Int: String] = [
+        6: "Filament épuisé", 17: "Capot avant tombé", 20: "Défaut temp. buse", 21: "Défaut temp. plateau",
+        23: "Pas moteur sauté", 26: "AMS déconnecté", 27: "Ventilateur trop lent", 28: "Défaut temp. enceinte",
+        32: "Buse recouverte", 33: "Défaut coupe-filament", 34: "Défaut 1re couche", 35: "Buse bouchée",
+    ]
 
-    static func pauseReason(_ step: Int) -> String? {
-        switch step {
-        case 6: "Filament épuisé"
-        case 17: "Capot ouvert"
-        case 20, 21, 28: "Souci de température"
-        case 26: "AMS déconnecté"
-        case 32, 35: "Buse encrassée"
-        case 33: "Souci de coupe"
-        case 34: "Première couche"
-        case 23: "Pas moteur sauté"
-        case 27: "Ventilateur lent"
-        default: nil
-        }
-    }
+    static func task(_ step: Int) -> String? { tasks[step] }
+    static func pauseReason(_ step: Int) -> String? { pauses[step] }
 
     /// Where to ask for the camera: the address the printer gives, else the usual one at its own
     /// IP, since some firmware names none, or still says "disable" after the live view is turned on.
@@ -147,8 +143,8 @@ struct PrinterStatus: Equatable {
             return Heat(now: int(print[reading]) ?? heat?.now ?? 0, target: int(print[target]) ?? heat?.target ?? 0)
         }
 
-        if let value = int(print["stg_cur"]) { step = value }
-        if let value = int(print["gcode_file_prepare_percent"]) { download = value }
+        let before = stage
+        let arriving = int(print["gcode_file_prepare_percent"])
         if let state = print["gcode_state"] as? String {
             slicing = state.uppercased() == "SLICING"
             stage =
@@ -161,7 +157,23 @@ struct PrinterStatus: Equatable {
                 case "FAILED": .failed
                 default: stage
                 }
+        } else if !stage.isBusy, stage != .unknown, let arriving, arriving > 0, arriving < 100, arriving != download {
+            // A file starts arriving before the printer says it's preparing.
+            stage = .preparing
         }
+        // A new job starts clean: the last one's figures aren't its own.
+        if stage.isBusy, [.idle, .finished, .failed].contains(before) {
+            percent = 0
+            minutesLeft = nil
+            end = nil
+            layer = 0
+            layers = 0
+            step = nil
+            download = nil
+            file = ""
+        }
+        if let value = int(print["stg_cur"]) { step = value }
+        if let arriving { download = arriving }
         if let value = int(print["mc_percent"]) { percent = min(max(value, 0), 100) }
         if let minutes = int(print["mc_remaining_time"]) {
             if minutes != minutesLeft || end == nil { end = now.addingTimeInterval(Double(minutes) * 60) }

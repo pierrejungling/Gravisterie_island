@@ -168,11 +168,41 @@ struct PrinterWordTests {
         }
         #expect(say(#"{"gcode_state":"PREPARE","gcode_file_prepare_percent":"40","stg_cur":-1}"#) == "Téléchargement")
         #expect(status.pill.title == "40 %" && status.pill.detail == nil)
-        #expect(say(#"{"gcode_file_prepare_percent":"100","stg_cur":2}"#) == "Chauffe plateau")
-        #expect(say(#"{"gcode_state":"RUNNING","stg_cur":0}"#) == "Impression")
-        #expect(say(#"{"stg_cur":4}"#) == "Changement filament")
+        #expect(say(#"{"gcode_file_prepare_percent":"100","stg_cur":2}"#) == "Chauffe du plateau")
+        #expect(say(#"{"gcode_state":"RUNNING","stg_cur":14}"#) == "Nettoyage de la buse")
+        #expect(say(#"{"stg_cur":1}"#) == "Nivelage du plateau")
+        #expect(say(#"{"stg_cur":8}"#) == "Étalonnage extrusion")
+        #expect(say(#"{"stg_cur":255}"#) == "Impression")
+        #expect(say(#"{"stg_cur":4}"#) == "Changement de filament")
         #expect(say(#"{"gcode_state":"PAUSE","stg_cur":6}"#) == "Filament épuisé")
         #expect(say(#"{"gcode_state":"FAILED"}"#) == "Échec")
         #expect(status.pill.symbol == "exclamationmark" && status.ongoing == nil)
+    }
+}
+
+@MainActor
+struct PrinterNextJobTests {
+    @Test func aNewPrintTakesOverFromTheLastResultFromItsDownloadOn() throws {
+        let defaults = try #require(UserDefaults(suiteName: "printer-\(UUID())"))
+        let printer = PrinterFeature(sessions: BambuSessionStore(load: { nil }, save: { _ in }), defaults: defaults)
+        #expect(printer.lingerMinutes == 5)
+        var pill: Activity?
+        printer.onOngoing = { pill = $0 }
+        printer.show(
+            account: .init(email: "a@example.org", token: "t", username: "u_1"),
+            device: .init(id: "X", name: "Test", model: "X2D", online: true), cover: nil)
+        func say(_ print: String) { printer.receive(Data(#"{"print":\#(print)}"#.utf8)) }
+        say(#"{"gcode_state":"RUNNING","mc_percent":99,"mc_remaining_time":1,"gcode_file_prepare_percent":"100"}"#)
+        say(#"{"gcode_state":"FINISH","mc_percent":100}"#)
+        #expect(pill?.caption == "Terminée")
+        // The next file starts arriving before any new state.
+        say(#"{"gcode_file_prepare_percent":"7"}"#)
+        #expect(pill?.caption == "Téléchargement" && pill?.title == "7 %" && pill?.detail == nil)
+        say(#"{"gcode_state":"RUNNING","stg_cur":14}"#)
+        #expect(pill?.caption == "Nettoyage de la buse" && pill?.title == "0 %")
+        say(#"{"gcode_state":"FAILED"}"#)
+        #expect(pill?.caption == "Échec")
+        printer.lingerMinutes = 0
+        #expect(pill == nil)
     }
 }
