@@ -159,6 +159,7 @@ private struct ChannelStrip: View {
                 mixer.toggleMute(app.id)
             }
             .help(muted ? "Unmute \(app.name)" : "Mute \(app.name)")
+            OutputPicker(mixer: mixer, app: app, slim: slim)
         }
         .padding(.vertical, slim ? 4 : 7)
         .frame(width: slim ? 46 : 54)
@@ -242,6 +243,53 @@ private struct ChannelStrip: View {
                     }
                 }
         }
+    }
+}
+
+/// Where this app plays: wherever macOS sends it, or one or several outputs picked here. Each line of
+/// the menu adds or removes an output.
+private struct OutputPicker: View {
+    let mixer: Mixer
+    let app: MixerApp
+    let slim: Bool
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let picked = mixer.route(of: app.id)
+        let connected = mixer.outputs.filter { picked.contains($0.uid) }
+        let failed = mixer.routeFailed(app.id)
+        let title =
+            picked.isEmpty
+            ? "Auto"
+            : connected.isEmpty ? "Absente" : connected.count == 1 ? SoundView.shortName(connected[0].name) : "\(connected.count) sorties"
+        Menu {
+            Toggle("Suivre la sortie de macOS", isOn: Binding(get: { picked.isEmpty }, set: { _ in mixer.followMac(app.id) }))
+            Section("Sorties de \(app.name) (plusieurs possibles)") {
+                ForEach(mixer.outputs) { device in
+                    Toggle(isOn: Binding(get: { picked.contains(device.uid) }, set: { _ in mixer.toggleRoute(device.uid, of: app.id) })) {
+                        Label(device.connection.map { "\(device.name) (\($0))" } ?? device.name, systemImage: device.symbol)
+                    }
+                }
+            }
+            if failed {
+                Text("Impossible d'ouvrir ces sorties : le son suit macOS.")
+            }
+        } label: {
+            HStack(spacing: 2) {
+                Image(systemName: failed ? "exclamationmark.triangle.fill" : "hifispeaker.fill")
+                    .font(.system(size: 8, weight: .semibold))
+                if !slim { Text(title).themeFont(.body, size: 9, weight: .semibold).lineLimit(1) }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .foregroundStyle(picked.isEmpty ? .themeInk.opacity(0.65) : ThemeStyle.themeAccent)
+        .frame(width: slim ? 40 : 50, height: 20)
+        .themePlatter(picked.isEmpty ? 0.05 : 0.12, in: Capsule())
+        .help(picked.isEmpty ? "\(app.name) suit la sortie de macOS" : "Sorties de \(app.name) : " + connected.map(\.name).joined(separator: " + "))
+        .accessibilityLabel("Sorties de \(app.name)")
     }
 }
 

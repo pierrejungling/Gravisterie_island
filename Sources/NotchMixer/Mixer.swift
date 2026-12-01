@@ -49,6 +49,8 @@ public struct SoundDevice: Identifiable, Hashable, Sendable {
     /// How it connects, under its name: "Built-in", "Bluetooth", "AirPlay"; nil when Core Audio
     /// doesn't say.
     public var connection: String?
+    /// Its lasting identifier, which an app's picked outputs are kept by.
+    public var uid = ""
 }
 
 /// The Mac's output or input device, for its fader.
@@ -97,6 +99,11 @@ public final class Mixer {
         didSet { defaults.set(muted.sorted(), forKey: Key.muted) }
     }
 
+    /// The outputs picked for an app, by device UID; missing means it follows macOS.
+    public private(set) var routes: [String: [String]] {
+        didSet { defaults.set(routes, forKey: Key.routes) }
+    }
+
     @ObservationIgnored private let defaults: UserDefaults
     /// False in previews and tests: no Core Audio at all.
     @ObservationIgnored private let live: Bool
@@ -136,6 +143,7 @@ public final class Mixer {
         self.live = live
         levels = (defaults.dictionary(forKey: Key.levels) as? [String: Double]) ?? [:]
         muted = Set(defaults.stringArray(forKey: Key.muted) ?? [])
+        routes = defaults.dictionary(forKey: Key.routes) as? [String: [String]] ?? [:]
     }
 
     // MARK: Faders
@@ -145,7 +153,28 @@ public final class Mixer {
     public func isMuted(_ id: String) -> Bool { muted.contains(id) }
 
     /// Whether the app has a volume of its own here.
-    public func isAdjusted(_ id: String) -> Bool { levels[id] != nil || muted.contains(id) }
+    public func isAdjusted(_ id: String) -> Bool { levels[id] != nil || muted.contains(id) || routes[id] != nil }
+
+    /// The outputs picked for an app, empty while it follows macOS.
+    public func route(of id: String) -> [String] { routes[id] ?? [] }
+
+    /// Adds an output to the app's, or takes it away; with none left the app follows macOS again.
+    public func toggleRoute(_ uid: String, of id: String) {
+        var picked = route(of: id)
+        if let index = picked.firstIndex(of: uid) { picked.remove(at: index) } else { picked.append(uid) }
+        routes[id] = picked.isEmpty ? nil : picked
+        retry(id)
+    }
+
+    public func followMac(_ id: String) {
+        routes[id] = nil
+        retry(id)
+    }
+
+    /// Whether the app's picked outputs couldn't be opened; it then plays where macOS sends it.
+    public func routeFailed(_ id: String) -> Bool {
+        if case .route = failed[id] { true } else { false }
+    }
 
     /// Sets an app's volume, in whole percent; 100% hands the app back to its own volume.
     public func setLevel(_ level: Double, of id: String) {
@@ -170,12 +199,14 @@ public final class Mixer {
     public func reset(_ id: String) {
         levels[id] = nil
         muted.remove(id)
+        routes[id] = nil
         retry(id)
     }
 
     public func resetAll() {
         levels = [:]
         muted = []
+        routes = [:]
         failed = [:]
         retried = []
         update()
@@ -299,10 +330,37 @@ public final class Mixer {
 
     /// What an app's tap does: nothing at 100%, mute it at its source while it's muted or at 0, and
     /// otherwise play it back at its volume on the output it uses.
-    nonisolated static func mode(level: Double, muted: Bool, device: AudioObjectID) -> AppTap.Mode? {
+    nonisolated static func mode(level: Double, muted: Bool, device: AudioObjectID, route: [AudioObjectID] = [])
+        -> AppTap.Mode?
+    {
         if muted || level <= 0 { return .silence }
+        // Picked outputs call for a tap even at 100%.
+        if !route.isEmpty { return .route(devices: route) }
         guard level < 1, device != kAudioObjectUnknown else { return nil }
         return .mix(device: device)
+    }
+
+    /// Which of several outputs keeps time: the Mac's own first, wired ones next, then wireless, whose
+    /// clocks wander the most. A lower number is a better clock.
+    nonisolated static func clockRank(transport: UInt32) -> Int {
+        switch transport {
+        case kAudioDeviceTransportTypeBuiltIn: 0
+        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: 3
+        case kAudioDeviceTransportTypeAirPlay: 4
+        case kAudioDeviceTransportTypeVirtual: 2
+        default: 1
+        }
+    }
+
+    /// The picked outputs that are connected now, the best clock first. A device that's away is kept
+    /// in the choice and comes back with it.
+    private func connectedRoute(of id: String) -> [AudioObjectID] {
+        let picked = route(of: id)
+        guard !picked.isEmpty else { return [] }
+        return outputs.filter { picked.contains($0.uid) }
+            .map { (device: $0.id, rank: Self.clockRank(transport: $0.id.read(kAudioDevicePropertyTransportType, default: UInt32(0)))) }
+            .sorted { ($0.rank, $0.device) < ($1.rank, $1.device) }
+            .map(\.device)
     }
 
     /// The fader's position squared: halfway is a quarter of the loudness, about 12 dB down, which
@@ -325,7 +383,8 @@ public final class Mixer {
 
     private func wantedMode(_ id: String) -> AppTap.Mode? {
         guard isListening, let app = running[id] else { return nil }
-        return Self.mode(level: level(of: id), muted: isMuted(id), device: app.device ?? outputDevice)
+        return Self.mode(
+            level: level(of: id), muted: isMuted(id), device: app.device ?? outputDevice, route: connectedRoute(of: id))
     }
 
     // MARK: Listening
@@ -335,7 +394,7 @@ public final class Mixer {
     /// Starts or stops listening to Core Audio as needed, then brings everything in line.
     private func update() {
         guard live else { return }
-        let wanted = isEnabled && (viewers > 0 || !levels.isEmpty || !muted.isEmpty)
+        let wanted = isEnabled && (viewers > 0 || !levels.isEmpty || !muted.isEmpty || !routes.isEmpty)
         if wanted, !isListening { startListening() }
         if !wanted, isListening { stopListening() }
         refresh()
@@ -346,7 +405,10 @@ public final class Mixer {
             PropertyListener(.system, kAudioHardwarePropertyProcessObjectList) { [weak self] in
                 self?.refreshProcesses()
             },
-            PropertyListener(.system, kAudioHardwarePropertyDevices) { [weak self] in self?.refreshDevices() },
+            PropertyListener(.system, kAudioHardwarePropertyDevices) { [weak self] in
+                self?.refreshDevices()
+                self?.refresh()  // a picked output came or went
+            },
             PropertyListener(.system, kAudioHardwarePropertyDefaultOutputDevice) { [weak self] in
                 self?.follow(.output)
                 self?.refresh()
@@ -491,7 +553,7 @@ public final class Mixer {
     /// it's built once more, then the app is left at its own volume; if the IO runs but hears
     /// nothing, macOS hasn't allowed recording. A quiet app's tap is never judged: its IO waits.
     private func watch(_ id: String) {
-        guard let tap = taps[id], case .mix = tap.mode else { return }
+        guard let tap = taps[id], tap.mode.plays else { return }
         let before = tap.cycles
         Task { [weak self, weak tap] in
             try? await Task.sleep(for: .seconds(2))
@@ -515,7 +577,7 @@ public final class Mixer {
     /// A moment after an app goes quiet (and stays quiet, so a gap between songs doesn't count),
     /// its tap stops its IO until the app plays again.
     private func quieted(_ id: String) {
-        guard let tap = taps[id], case .mix = tap.mode else { return }
+        guard let tap = taps[id], tap.mode.plays else { return }
         Task { [weak self, weak tap] in
             try? await Task.sleep(for: .seconds(2))
             guard let self, let tap, taps[id] === tap, !playing.contains(id) else { return }
@@ -557,7 +619,8 @@ public final class Mixer {
                 != 0
             {
                 let symbol = Self.symbol(of: device, named: name, direction) ?? direction.fallbackSymbol
-                let entry = SoundDevice(id: device, name: name, symbol: symbol, connection: connection)
+                var entry = SoundDevice(id: device, name: name, symbol: symbol, connection: connection)
+                entry.uid = uid
                 if direction == .output { outputs.append(entry) } else { inputs.append(entry) }
             }
         }
@@ -644,6 +707,7 @@ public final class Mixer {
     private enum Key {
         static let levels = "mixer.levels"
         static let muted = "mixer.muted"
+        static let routes = "mixer.routes"
     }
 }
 

@@ -21,6 +21,11 @@ final class AppTap: @unchecked Sendable {
         case silence
         /// Played back at the app's gain on this output device.
         case mix(device: AudioObjectID)
+        /// Played back on the outputs picked for the app, all at once; the first one keeps time.
+        case route(devices: [AudioObjectID])
+
+        /// Whether the tap plays the app back, rather than only muting it.
+        var plays: Bool { self != .silence }
     }
 
     struct Failure: Error, CustomStringConvertible {
@@ -73,7 +78,7 @@ final class AppTap: @unchecked Sendable {
         description.muteBehavior =
             switch mode {
             case .silence: .muted
-            case .mix: replacing ? .mutedWhenTapped : .unmuted
+            case .mix, .route: replacing ? .mutedWhenTapped : .unmuted
             }
         self.gain = gain
         state.pointee.applied = state.pointee.gain
@@ -90,7 +95,11 @@ final class AppTap: @unchecked Sendable {
     func start() throws {
         do {
             try check("create the tap", AudioHardwareCreateProcessTap(description, &tapID))
-            if case .mix(let device) = mode { try startMixing(on: device) }
+            switch mode {
+            case .silence: break
+            case .mix(let device): try startMixing(on: [device])
+            case .route(let devices): try startMixing(on: devices)
+            }
         } catch {
             stop()
             throw error
@@ -100,7 +109,7 @@ final class AppTap: @unchecked Sendable {
     /// Mutes the app at its source now that its sound is known to reach the tap, and plays it at its
     /// gain instead. False if the tap wouldn't change, which calls for a new one.
     func replace() -> Bool {
-        guard case .mix = mode, state.pointee.replacing == 0 else { return true }
+        guard mode.plays, state.pointee.replacing == 0 else { return true }
         description.muteBehavior = .mutedWhenTapped
         guard describe() else { return false }
         state.pointee.replacing = 1
@@ -146,34 +155,46 @@ final class AppTap: @unchecked Sendable {
         tapID = AudioObjectID(kAudioObjectUnknown)
     }
 
-    private func startMixing(on device: AudioObjectID) throws {
+    private func startMixing(on devices: [AudioObjectID]) throws {
         let format = tapID.read(kAudioTapPropertyFormat, default: AudioStreamBasicDescription())
         let channels = Int(format.mChannelsPerFrame)
         guard format.mFormatID == kAudioFormatLinearPCM, format.mFormatFlags & kAudioFormatFlagIsFloat != 0,
             format.mBitsPerChannel == 32, channels > 0
         else { throw Failure(step: "read the tap's format", status: kAudioHardwareUnsupportedOperationError) }
-        guard let deviceUID = device.readString(kAudioDevicePropertyDeviceUID) else {
+        let uids = devices.compactMap { $0.readString(kAudioDevicePropertyDeviceUID) }
+        guard let clockUID = uids.first, let clock = devices.first, uids.count == devices.count else {
             throw Failure(step: "read the output device", status: kAudioHardwareBadDeviceError)
         }
+        // Several outputs play the same thing at once (a "stacked" aggregate). The first keeps time and
+        // the others are drift-corrected to it. A Bluetooth or virtual clock also times the tap, so
+        // correcting the tap against it would only add clicks.
+        let timesTheTap = [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE,
+            kAudioDeviceTransportTypeVirtual]
+            .contains(clock.read(kAudioDevicePropertyTransportType, default: UInt32(0)))
         // The tap rides on the real output device: its clock drives the IO proc, and what the IO proc
         // writes plays there. Only a tap listed at creation joins the aggregate.
         let aggregate: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Gravisterie Island mixer",
             kAudioAggregateDeviceUIDKey: "cafe.opennotch.mixer.\(UUID().uuidString)",
-            kAudioAggregateDeviceMainSubDeviceKey: deviceUID,
+            kAudioAggregateDeviceMainSubDeviceKey: clockUID,
             kAudioAggregateDeviceIsPrivateKey: true,
-            kAudioAggregateDeviceIsStackedKey: false,
+            kAudioAggregateDeviceIsStackedKey: uids.count > 1,
             kAudioAggregateDeviceTapAutoStartKey: true,
-            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: deviceUID]],
+            kAudioAggregateDeviceSubDeviceListKey: uids.enumerated().map { index, uid -> [String: Any] in
+                [kAudioSubDeviceUIDKey: uid, kAudioSubDeviceDriftCompensationKey: index > 0]
+            },
             kAudioAggregateDeviceTapListKey: [
-                [kAudioSubTapUIDKey: description.uuid.uuidString, kAudioSubTapDriftCompensationKey: true]
+                [
+                    kAudioSubTapUIDKey: description.uuid.uuidString,
+                    kAudioSubTapDriftCompensationKey: !timesTheTap,
+                ]
             ],
         ]
         try check(
             "create the aggregate device", AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &aggregateID))
         let input = kAudioObjectPropertyScopeInput
         guard let aggregateInputs = aggregateID.bufferChannels(scope: input),
-            let deviceInputs = device.bufferChannels(scope: input),
+            let deviceInputs = Self.joined(devices.map { $0.bufferChannels(scope: input) }),
             let index = Self.tapBuffer(
                 aggregate: aggregateInputs, device: deviceInputs, tapChannels: channels,
                 terminals: { [aggregateID] in
@@ -189,6 +210,7 @@ final class AppTap: @unchecked Sendable {
         state.pointee.tapBuffer = Int32(index)
         state.pointee.tapChannels = UInt32(channels)
         state.pointee.replacing = replacing ? 1 : 0
+        state.pointee.mirrored = uids.count > 1 ? 1 : 0
         let shared = SharedState(pointer: state)
         let heard = heard
         try check(
@@ -201,6 +223,11 @@ final class AppTap: @unchecked Sendable {
         Log.mixer.debug(
             "Mixing \(self.name, privacy: .public) at \(format.mSampleRate, privacy: .public) Hz, tap is input \(index, privacy: .public) of \(aggregateInputs, privacy: .public)"
         )
+    }
+
+    /// Every device's input buffers in a row, nil if one can't be read.
+    private static func joined(_ buffers: [[Int]?]) -> [Int]? {
+        buffers.contains(nil) ? nil : buffers.compactMap { $0 }.flatMap { $0 }
     }
 
     private func check(_ step: String, _ status: OSStatus) throws {
@@ -273,7 +300,7 @@ final class AppTap: @unchecked Sendable {
             let target = data.assumingMemoryBound(to: Float.self)
             let length = Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * count)
             for local in 0..<count {
-                let from = channels == 1 ? 0 : channel + local
+                let from = channels == 1 ? 0 : state.pointee.mirrored != 0 ? local : channel + local
                 for frame in 0..<length {
                     var sample: Float = 0
                     if frame < frames {
@@ -311,6 +338,8 @@ struct RenderState {
     /// 1 once the app is muted at its source, so this is its only sound. Until then the IO proc
     /// writes silence, so the app never plays twice.
     var replacing: UInt32 = 0
+    /// 1 with several outputs: each output buffer gets left and right, not only the first.
+    var mirrored: UInt32 = 0
     /// 1 once the tap has delivered sound: macOS lets ILoveNotch hear the app.
     var heard: UInt32 = 0
     var cycles: UInt32 = 0

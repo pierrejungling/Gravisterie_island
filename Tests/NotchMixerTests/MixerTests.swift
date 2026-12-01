@@ -171,6 +171,12 @@ struct MixerDecisionTests {
 
     @Test func appsAtFullVolumeAreLeftAlone() {
         #expect(Mixer.mode(level: 1, muted: false, device: speakers) == nil)
+        // Picked outputs need a tap even at 100%; muting still wins.
+        #expect(Mixer.mode(level: 1, muted: false, device: speakers, route: [7, 9]) == .route(devices: [7, 9]))
+        #expect(Mixer.mode(level: 1, muted: true, device: speakers, route: [7, 9]) == .silence)
+        #expect(Mixer.clockRank(transport: kAudioDeviceTransportTypeBuiltIn) < Mixer.clockRank(transport: kAudioDeviceTransportTypeUSB))
+        #expect(Mixer.clockRank(transport: kAudioDeviceTransportTypeUSB) < Mixer.clockRank(transport: kAudioDeviceTransportTypeBluetooth))
+        #expect(Mixer.clockRank(transport: kAudioDeviceTransportTypeBluetooth) < Mixer.clockRank(transport: kAudioDeviceTransportTypeAirPlay))
     }
 
     @Test func mutedAppsAreSilencedAtTheSource() {
