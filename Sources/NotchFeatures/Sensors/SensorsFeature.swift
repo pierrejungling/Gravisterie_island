@@ -110,6 +110,8 @@ public final class SensorsFeature: NotchFeature {
     @ObservationIgnored private lazy var cpuKeys: [String] = sensorKeys(prefixes: ["Tp", "Te"])
     @ObservationIgnored private lazy var gpuKeys: [String] = sensorKeys(prefixes: ["Tg"])
     @ObservationIgnored private var appTask: Task<Void, Never>?
+    /// What each core is, found once.
+    let coreKinds = CoreTopology.read()
     @ObservationIgnored private var task: Task<Void, Never>?
     static let capacity = 90
     static let longCapacity = 1080

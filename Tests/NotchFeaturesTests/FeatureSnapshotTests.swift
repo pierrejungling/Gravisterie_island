@@ -294,7 +294,7 @@ struct FeatureSnapshotTests {
             sample.gpu = 48 + 5 * sin(Double(index) / 50)
             sample.gpuHottest = 56
             sample.gpuLoad = 0.2 + 0.15 * sin(Double(index) / 30)
-            sample.cores = (0..<16).map { 0.1 + 0.1 * Double($0 % 4) }
+            sample.cores = (0..<18).map { 0.05 + 0.1 * Double($0 % 7) }
             sample.memory = MemoryReading(
                 total: 24 << 30, used: 15 << 30, compressed: 3 << 30, cached: 7 << 30, swap: 3 << 30, pressure: 1)
             sample.storage = 38 + 6 * sin(Double(index) / 90)
@@ -319,6 +319,7 @@ struct FeatureSnapshotTests {
         ])
         try render(SensorsView(sensors: sensors, apps: true), name: "sensors-hardware", size: CGSize(width: 640, height: 300), settles: true)
         try render(SensorsView(sensors: sensors, apps: true), name: "sensors-hardware-narrow", settles: true)
+        try render(SensorsView(sensors: sensors, hovering: 14), name: "sensors-core-hover", size: CGSize(width: 640, height: 300), settles: true)
         sensors.helper = .missing
         try render(sensors.view, name: "sensors-nohelper", size: CGSize(width: 640, height: 240), settles: true)
         sensors.helper = .ready

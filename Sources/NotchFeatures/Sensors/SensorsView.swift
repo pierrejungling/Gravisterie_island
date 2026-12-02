@@ -12,11 +12,13 @@ struct SensorsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var guide: Bool
     @State private var apps: Bool
+    @State private var hoveredCore: Int?
 
-    init(sensors: SensorsFeature, guide: Bool = false, apps: Bool = false) {
+    init(sensors: SensorsFeature, guide: Bool = false, apps: Bool = false, hovering: Int? = nil) {
         self.sensors = sensors
         _guide = State(initialValue: guide)
         _apps = State(initialValue: apps)
+        _hoveredCore = State(initialValue: hovering)
     }
 
     var body: some View {
@@ -78,7 +80,9 @@ struct SensorsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: guide)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: apps)
-        .onChange(of: apps) { _, open in sensors.watchesApps = open }
+        // The applications behind the load are read while the tab is on screen, for the hardware page and
+        // for what a core says when the pointer rests on it.
+        .onAppear { sensors.watchesApps = true }
         .onDisappear { sensors.watchesApps = false }
     }
 
@@ -137,7 +141,8 @@ struct SensorsView: View {
     // MARK: Cores
 
     private func cores(_ now: SensorSnapshot) -> some View {
-        HStack(alignment: .bottom, spacing: 10) {
+        let kinds = sensors.coreKinds
+        return HStack(alignment: .bottom, spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Processeur").themeFont(.body, size: 10, weight: .medium).foregroundStyle(.themeSecondary)
                 Text(now.processor.formatted(.percent.precision(.fractionLength(0))))
@@ -147,7 +152,16 @@ struct SensorsView: View {
             .frame(width: 80, alignment: .leading)
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(now.cores.indices, id: \.self) { index in
+                    // A little more room where one kind of core gives way to the next.
+                    if index > 0, index < kinds.count, kinds[index].kind != kinds[index - 1].kind {
+                        Color.clear.frame(width: 5)
+                    }
                     CoreBar(load: now.cores[index])
+                        .onHover { inside in
+                            if inside { hoveredCore = index } else if hoveredCore == index { hoveredCore = nil }
+                        }
+                        .accessibilityLabel(coreName(index))
+                        .accessibilityValue(now.cores[index].formatted(.percent.precision(.fractionLength(0))))
                 }
             }
             VStack(alignment: .leading, spacing: 0) {
@@ -160,6 +174,63 @@ struct SensorsView: View {
             CoreBar(load: now.gpuLoad ?? 0, tint: .orange).frame(width: 14)
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: now.cores)
+        .overlay(alignment: .top) {
+            if let core = hoveredCore, core < now.cores.count {
+                CoreCard(
+                    title: coreName(core), load: now.cores[core],
+                    busiest: sensors.appLoads.sorted { $0.cpu > $1.cpu }.prefix(3).map { ($0, $0.cpu / Double(max(now.cores.count, 1))) }
+                )
+                // Zero tall and bottom aligned: the card stands on the row's top edge, growing upward.
+                .fixedSize()
+                .frame(height: 0, alignment: .bottom)
+                .offset(y: -6)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hoveredCore)
+    }
+
+    /// "Cœur 13 · Super".
+    private func coreName(_ index: Int) -> String {
+        let kind = index < sensors.coreKinds.count ? sensors.coreKinds[index].kind : nil
+        return "Cœur \(index + 1)" + (kind.map { " · \($0)" } ?? "")
+    }
+}
+
+/// What rests on a core under the pointer: which one it is, how busy, and the applications that are
+/// busiest, since the system doesn't say which process runs on which core.
+private struct CoreCard: View {
+    let title: String
+    let load: Double
+    let busiest: [(AppLoad, Double)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(title).themeFont(.body, size: 11.5, weight: .bold)
+                Spacer(minLength: 6)
+                Text(load.formatted(.percent.precision(.fractionLength(0)))).themeFont(.body, size: 11.5, weight: .semibold)
+                    .monospacedDigit()
+            }
+            Text("Applications les plus actives").themeFont(.body, size: 9.5, weight: .medium).foregroundStyle(.themeSecondary)
+            ForEach(busiest, id: \.0.id) { app, share in
+                HStack(spacing: 6) {
+                    AppIconView(path: app.path).frame(width: 14, height: 14)
+                    Text(app.name).themeFont(.body, size: 11).lineLimit(1)
+                    Spacer(minLength: 6)
+                    Text(share.formatted(.number.precision(.fractionLength(1))) + " %").themeFont(.body, size: 11)
+                        .monospacedDigit().foregroundStyle(.themeSecondary)
+                }
+            }
+            Text("macOS ne dit pas quel processus tourne sur quel cœur : ce sont les plus actifs de toute la machine.")
+                .themeFont(.body, size: 9).foregroundStyle(.themeSecondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(9)
+        .frame(width: 230)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.black.opacity(0.92)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(.white.opacity(0.12), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
     }
 }
 
