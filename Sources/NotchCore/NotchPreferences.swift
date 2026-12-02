@@ -148,6 +148,17 @@ public final class NotchPreferences {
         themeGlows[themeID] = min(max(strength, 0), 1)
     }
 
+    /// How much of its own color La Gravisterie's veil lays over its glass, 0...1: the less, the more
+    /// of the window behind shows through.
+    public var glassVeil: Double {
+        didSet {
+            if glassVeil < 0 || glassVeil > 1 { glassVeil = min(max(glassVeil, 0), 1) }
+            defaults.set(glassVeil, forKey: Key.glassVeil)
+        }
+    }
+
+    public nonisolated static let defaultGlassVeil = 0.3
+
     /// A live activity when the volume changes or mutes.
     public var showsVolume: Bool {
         didSet { defaults.set(showsVolume, forKey: Key.showsVolume) }
@@ -250,6 +261,11 @@ public final class NotchPreferences {
         themeID = defaults.string(forKey: Key.theme) ?? Self.defaultThemeID
         themeAccents = defaults.dictionary(forKey: Key.themeAccents) as? [String: String] ?? [:]
         themeGlows = defaults.dictionary(forKey: Key.themeGlows) as? [String: Double] ?? [:]
+        // The veil set by hand with `defaults write … gravisterie.veil` before it had a slider still counts.
+        glassVeil = min(
+            max(
+                defaults.object(forKey: Key.glassVeil) as? Double ?? defaults.object(forKey: "gravisterie.veil") as? Double
+                    ?? Self.defaultGlassVeil, 0), 1)
         showsVolume = defaults.object(forKey: Key.showsVolume) as? Bool ?? true
         showsBattery = defaults.object(forKey: Key.showsBattery) as? Bool ?? true
         replacesVolumeDisplay = defaults.bool(forKey: Key.replacesVolumeDisplay)
@@ -335,6 +351,7 @@ public final class NotchPreferences {
         themeID = Self.defaultThemeID
         themeAccents = [:]
         themeGlows = [:]
+        glassVeil = Self.defaultGlassVeil
         expandedSize = Self.defaultExpandedSize
         showsVolume = true
         showsBattery = true
@@ -355,6 +372,7 @@ public final class NotchPreferences {
         static let theme = "theme"
         static let themeAccents = "themeAccents"
         static let themeGlows = "themeGlows"
+        static let glassVeil = "glassVeil"
         static let expandedSize = "expandedSize"
         static let showsVolume = "showsVolume"
         static let showsBattery = "showsBattery"

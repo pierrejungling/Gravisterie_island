@@ -373,6 +373,8 @@ private struct GeneralPage: View {
 private struct AppearancePage: View {
     @Bindable var preferences: NotchPreferences
     let previewAnimation: () -> Void
+    /// The veil at the slider's opaque end; the slider's clear end is no veil at all.
+    private static let opaqueVeil = 0.8
 
     var body: some View {
         SettingsPage(page: .appearance) {
@@ -390,6 +392,23 @@ private struct AppearancePage: View {
                             choices: choices,
                             picked: preferences.themeAccents[theme.id] ?? theme.colors.accent.text
                         ) { preferences.setAccent($0, for: theme.id) }
+                    }
+                }
+                // La Gravisterie's glass, as clear as the slider says: the veil of its color goes the other way.
+                if theme.surface.pattern?.kind == .topo {
+                    LabeledContent("Transparence") {
+                        HStack(spacing: 8) {
+                            Slider(
+                                value: Binding(
+                                    get: { 1 - preferences.glassVeil / Self.opaqueVeil },
+                                    set: { preferences.glassVeil = Self.opaqueVeil * (1 - $0) }),
+                                in: 0...1
+                            )
+                            .frame(width: 160)
+                            .accessibilityLabel("Transparence du panneau")
+                            Text("\(Int(((1 - preferences.glassVeil / Self.opaqueVeil) * 100).rounded())) %")
+                                .monospacedDigit().foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
+                        }
                     }
                 }
                 if let glow = theme.surface.glow {

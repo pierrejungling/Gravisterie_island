@@ -12,6 +12,18 @@ struct NotchPreferencesTests {
     /// Every tab except those that start off, like the camera mirror.
     private let defaultTabs = FeatureID.allCases.filter { !NotchPreferences.offByDefault.contains($0) }
 
+    @Test func theGlassVeilIsKeptClampedAndStartsWhereItWasSetByHand() throws {
+        let defaults = try #require(UserDefaults(suiteName: "veil-\(UUID())"))
+        #expect(NotchPreferences(defaults: defaults).glassVeil == NotchPreferences.defaultGlassVeil)
+        defaults.set(0.15, forKey: "gravisterie.veil")
+        #expect(NotchPreferences(defaults: defaults).glassVeil == 0.15, "the old hand-written setting still counts")
+        let preferences = NotchPreferences(defaults: defaults)
+        preferences.glassVeil = 0.6
+        #expect(NotchPreferences(defaults: defaults).glassVeil == 0.6)
+        preferences.glassVeil = 4
+        #expect(preferences.glassVeil == 1 && NotchPreferences(defaults: defaults).glassVeil == 1)
+    }
+
     @Test func everythingButTheMirrorIsEnabledOnOneDisplayByDefault() {
         let preferences = NotchPreferences(defaults: defaults)
         #expect(preferences.tabs == defaultTabs)

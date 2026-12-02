@@ -68,15 +68,6 @@ struct NotchView: View {
         }
     }
 
-    /// How much of its own color La Gravisterie's veil lays over the glass, night or day: 0.3, so the
-    /// window behind shows through. `gravisterie.veil`, from 0 to 1, tunes it.
-    private static func veilOpacity() -> Double {
-        if let chosen = UserDefaults.standard.object(forKey: "gravisterie.veil") as? Double {
-            return min(max(chosen, 0), 1)
-        }
-        return 0.3
-    }
-
     /// La Gravisterie's themes, which veil their glass with their own color.
     private var keepsFrost: Bool { theme.surface.pattern?.kind == .topo }
 
@@ -270,7 +261,7 @@ struct NotchView: View {
                         .transition(.opacity)
                     // A veil of the theme's own color, so text stays readable over any window.
                     if keepsFrost {
-                        outline.fill(theme.surface.color.color.opacity(Self.veilOpacity()))
+                        outline.fill(theme.surface.color.color.opacity(preferences.glassVeil))
                             .transition(.opacity)
                     }
                 }
