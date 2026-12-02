@@ -89,6 +89,21 @@ public final class PrinterFeature: NotchFeature {
 
     public var view: some View { PrinterView(printer: self) }
 
+    /// Bambu Studio, the app the prints are prepared in.
+    static let studioBundleID = "com.bambulab.bambu-studio"
+
+    var studioURL: URL? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.studioBundleID)
+    }
+
+    var studioInstalled: Bool { studioURL != nil }
+
+    /// Brings Bambu Studio forward, starting it if it isn't running.
+    func openStudio() {
+        guard let url = studioURL else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    }
+
     public var settingsView: some View { PrinterSettings(printer: self) }
 
     private var lingers: Bool {

@@ -77,6 +77,27 @@ struct ClipboardTests {
         clipboard.stopRecording()
     }
 
+    @Test func aKeptCopyMakesASoundThatCanBeTurnedOff() throws {
+        let clipboard = try clipboard()
+        clipboard.phase = .background
+        clipboard.startRecording()
+        var ticks = 0
+        let before = ClipboardFeature.copySound
+        ClipboardFeature.copySound = { ticks += 1 }
+        defer { ClipboardFeature.copySound = before }
+        copy("one")
+        clipboard.check()
+        #expect(ticks == 1)
+        copy("secret", marked: "org.nspasteboard.ConcealedType")
+        clipboard.check()
+        #expect(ticks == 1, "what isn't kept makes no sound")
+        clipboard.soundsCopies = false
+        copy("two")
+        clipboard.check()
+        #expect(ticks == 1 && clipboard.items.first?.text == "two")
+        clipboard.stopRecording()
+    }
+
     @Test func privateCopiesAndPasswordManagersAreSkipped() throws {
         let clipboard = try clipboard()
         clipboard.phase = .background

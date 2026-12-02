@@ -118,8 +118,19 @@ struct PrinterView: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
             Spacer(minLength: 0)
+            studioButton
             state
         }
+    }
+
+    /// Opens Bambu Studio, where the print is prepared and sent; in words where there is room.
+    private var studioButton: some View {
+        ViewThatFits(in: .horizontal) {
+            ShelfChip(symbol: "arrow.up.forward.app", title: "Bambu Studio", perform: printer.openStudio)
+            ShelfIconButton(symbol: "arrow.up.forward.app", label: "Ouvrir Bambu Studio", perform: printer.openStudio)
+        }
+        .disabled(!printer.studioInstalled)
+        .help(printer.studioInstalled ? "Ouvrir Bambu Studio" : "Bambu Studio n'est pas installé")
     }
 
     /// The job's state, or the line's while there's nothing from the printer.

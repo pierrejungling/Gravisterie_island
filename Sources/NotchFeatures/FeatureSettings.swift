@@ -183,6 +183,11 @@ private struct ClipboardSettings: View {
                 Text("Un court message sous la caméra quand une copie rejoint l'historique.")
             }
             .disabled(!clipboard.isRecording)
+            Toggle(isOn: Binding(get: { clipboard.soundsCopies }, set: { clipboard.soundsCopies = $0 })) {
+                Text("Jouer un son à chaque copie")
+                Text("Un petit tic qui confirme que la copie est bien dans l'historique.")
+            }
+            .disabled(!clipboard.isRecording)
             Picker(
                 selection: Binding(get: { clipboard.imageFileChoice }, set: { clipboard.imageFileChoice = $0 })
             ) {

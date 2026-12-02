@@ -68,6 +68,10 @@ public final class ClipboardFeature: NotchFeature {
     @ObservationIgnored public var onPicked: (() -> Void)?
     /// Raised when something copied in another app lands in the history, so the island can say so.
     @ObservationIgnored public var onActivity: ((Activity) -> Void)?
+    /// Per-feature setting: a short sound for each copy that is kept. On unless turned off.
+    public var soundsCopies: Bool {
+        didSet { defaults.set(soundsCopies, forKey: Self.soundKey) }
+    }
     /// Per-feature setting: saying so in the island, for each copy that is kept. On unless turned off.
     public var announcesCopies: Bool {
         didSet { defaults.set(announcesCopies, forKey: Self.announceKey) }
@@ -95,6 +99,7 @@ public final class ClipboardFeature: NotchFeature {
     private static let recordingKey = "clipboard.isRecording"
     private static let imageChoiceKey = "clipboard.imageFileChoice"
     private static let announceKey = "clipboard.announcesCopies"
+    private static let soundKey = "clipboard.soundsCopies"
 
     @ObservationIgnored private let pasteboard: NSPasteboard
     @ObservationIgnored private let defaults: UserDefaults
@@ -131,6 +136,7 @@ public final class ClipboardFeature: NotchFeature {
         self.frontmostApp = frontmostApp
         isRecording = defaults.bool(forKey: Self.recordingKey)
         announcesCopies = defaults.object(forKey: Self.announceKey) as? Bool ?? true
+        soundsCopies = defaults.object(forKey: Self.soundKey) as? Bool ?? true
         imageFileChoice =
             defaults.string(forKey: Self.imageChoiceKey).flatMap(ImageFileChoice.init) ?? .image
     }
@@ -353,7 +359,19 @@ public final class ClipboardFeature: NotchFeature {
         trim()
         save()
         if announcesCopies { onActivity?(Self.activity(for: item)) }
+        if soundsCopies { Self.playCopied() }
     }
+
+    /// A short, soft tick that says the copy was kept.
+    @MainActor static var copySound: (() -> Void) = {
+        // A test run stays quiet.
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+            ProcessInfo.processInfo.environment["SWIFT_TESTING_ENABLED"] == nil
+        else { return }
+        NSSound(named: "Tink")?.play()
+    }
+
+    private static func playCopied() { copySound() }
 
     /// What the island says about a copy: a symbol for its kind, and a few words of it.
     static func activity(for item: ClipItem) -> Activity {
