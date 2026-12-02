@@ -77,7 +77,8 @@ public final class SensorsFeature: NotchFeature {
     }
 
     enum FanMode: String, Equatable {
-        case auto, manual, maximum
+        /// The slowest the fans go: a manual speed of nothing, chosen as a preset.
+        case auto, minimum, manual, maximum
     }
 
     var helper = Helper.unknown
@@ -93,6 +94,8 @@ public final class SensorsFeature: NotchFeature {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var heartbeat: Task<Void, Never>?
     @ObservationIgnored private var applying: Task<Void, Never>?
+    /// The speed of nothing was asked for as the Minimum preset, not by dragging the slider to the end.
+    @ObservationIgnored private var wantsMinimum = false
     private static let percentKey = "sensors.manualPercent"
 
     @ObservationIgnored private let smc = SMCReader()
@@ -230,8 +233,12 @@ public final class SensorsFeature: NotchFeature {
     private func take(_ reply: FanProtocol.Response) {
         switch reply.mode {
         case "manual":
-            fanMode = .manual
-            if let percent = reply.percent { manualPercent = percent }
+            if wantsMinimum, (reply.percent ?? 0) <= 0.5 {
+                fanMode = .minimum
+            } else {
+                fanMode = .manual
+                if let percent = reply.percent { manualPercent = percent }
+            }
         case "max": fanMode = .maximum
         default: fanMode = .auto
         }
@@ -262,13 +269,29 @@ public final class SensorsFeature: NotchFeature {
         }
     }
 
-    func chooseAuto() { send(.init(cmd: "auto")) }
-    func chooseMaximum() { send(.init(cmd: "max")) }
+    func chooseAuto() {
+        wantsMinimum = false
+        send(.init(cmd: "auto"))
+    }
+    func chooseMaximum() {
+        wantsMinimum = false
+        send(.init(cmd: "max"))
+    }
 
-    func chooseManual() { send(.init(cmd: "set", percent: manualPercent)) }
+    /// The preset for the slowest fans: each at its own lowest speed.
+    func chooseMinimum() {
+        wantsMinimum = true
+        send(.init(cmd: "set", percent: 0))
+    }
+
+    func chooseManual() {
+        wantsMinimum = false
+        send(.init(cmd: "set", percent: manualPercent))
+    }
 
     /// A new manual speed, applied once the slider stops for a moment.
     func setManual(_ percent: Double) {
+        wantsMinimum = false
         manualPercent = percent
         applying?.cancel()
         applying = Task { [weak self] in

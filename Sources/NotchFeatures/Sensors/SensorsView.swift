@@ -38,11 +38,14 @@ struct SensorsView: View {
                         ScrollView(.vertical) {
                             VStack(spacing: tall ? 10 : 6) {
                                 if tall {
-                                    header(now, showsTitle: wide || sensors.fanMode != .manual) {
+                                    header(now, showsTitle: true, wide: wide) {
                                         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
                                             proxy.scrollTo("hardware", anchor: .top)
                                         }
                                     }
+                                }
+                                if tall, !wide, sensors.helper == .ready, sensors.fanMode == .manual {
+                                    ManualSpeed(sensors: sensors).frame(maxWidth: .infinity, alignment: .trailing)
                                 }
                                 if tall, let note = sensors.fanNote {
                                     Text(note).themeFont(.body, size: 10.5).foregroundStyle(.orange)
@@ -100,12 +103,12 @@ struct SensorsView: View {
 
     // MARK: Header
 
-    private func header(_ now: SensorSnapshot, showsTitle: Bool, jump: @escaping () -> Void) -> some View {
+    private func header(_ now: SensorSnapshot, showsTitle: Bool, wide: Bool, jump: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
             if showsTitle { Text("Capteurs").themeFont(.display, size: 14, weight: .bold) }
             Spacer(minLength: 0)
-            FanControl(sensors: sensors)
-            appsButton(labelled: showsTitle, jump: jump)
+            FanControl(sensors: sensors, inlineSlider: wide)
+            appsButton(labelled: wide, jump: jump)
             ShelfIconButton(symbol: "questionmark.circle", label: "Légende et repères") { guide = true }
             if let watts = now.watts {
                 HStack(spacing: 3) {
@@ -587,10 +590,27 @@ private struct SensorGuide: View {
     }
 }
 
+/// The manual speed: a slider from each fan's slowest to its fastest, and where it stands.
+private struct ManualSpeed: View {
+    let sensors: SensorsFeature
+    var width: CGFloat?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Slider(value: Binding(get: { sensors.manualPercent }, set: { sensors.setManual($0) }), in: 0...100)
+                .controlSize(.mini).frame(width: width)
+            Text("\(Int(sensors.manualPercent.rounded())) %").themeFont(.body, size: 10.5, weight: .semibold)
+                .monospacedDigit().frame(width: 32, alignment: .trailing)
+        }
+    }
+}
+
 /// What can be done to the fans: nothing until the helper is installed, then automatic, the top
 /// speed, or a speed of one's own.
 private struct FanControl: View {
     let sensors: SensorsFeature
+    /// The manual speed's slider beside the modes; a narrow panel puts it on a line of its own.
+    var inlineSlider = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var highlight
@@ -619,20 +639,12 @@ private struct FanControl: View {
 
     private var controls: some View {
         HStack(spacing: 8) {
-            if sensors.fanMode == .manual {
-                HStack(spacing: 5) {
-                    Slider(
-                        value: Binding(get: { sensors.manualPercent }, set: { sensors.setManual($0) }),
-                        in: 0...100
-                    )
-                    .controlSize(.mini).frame(width: 86)
-                    Text("\(Int(sensors.manualPercent.rounded())) %").themeFont(.body, size: 10.5, weight: .semibold)
-                        .monospacedDigit().frame(width: 32, alignment: .trailing)
-                }
-                .transition(.opacity)
+            if sensors.fanMode == .manual, inlineSlider {
+                ManualSpeed(sensors: sensors, width: 86).transition(.opacity)
             }
             HStack(spacing: 2) {
                 segment("Auto", .auto, sensors.chooseAuto)
+                segment("Min", .minimum, sensors.chooseMinimum)
                 segment("Max", .maximum, sensors.chooseMaximum)
                 segment("Manuel", .manual, sensors.chooseManual)
             }
@@ -649,7 +661,7 @@ private struct FanControl: View {
         let on = sensors.fanMode == mode
         return Button(action: action) {
             Text(title).themeFont(.body, size: 10.5, weight: .semibold)
-                .padding(.horizontal, 9).frame(height: 20)
+                .padding(.horizontal, 8).frame(height: 20).fixedSize()
                 .foregroundStyle(on ? ThemeStyle.themeOnAccent : .themeInk.opacity(0.75))
                 .background {
                     if on {
