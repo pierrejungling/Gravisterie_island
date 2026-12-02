@@ -14,7 +14,14 @@ struct SensorsView: View {
     @State private var apps: Bool
     @State private var hoveredCore: Int?
 
-    init(sensors: SensorsFeature, guide: Bool = false, apps: Bool = false, hovering: Int? = nil) {
+    /// Which rows of the hardware page start open, for snapshots.
+    private let opened: Set<String>
+
+    init(
+        sensors: SensorsFeature, guide: Bool = false, apps: Bool = false, hovering: Int? = nil,
+        opened: Set<String> = ["CPU"]
+    ) {
+        self.opened = opened
         self.sensors = sensors
         _guide = State(initialValue: guide)
         _apps = State(initialValue: apps)
@@ -26,7 +33,7 @@ struct SensorsView: View {
             if guide {
                 SensorGuide(sensors: sensors) { guide = false }.transition(.opacity)
             } else if apps {
-                AppLoadPage(sensors: sensors) { apps = false }.transition(.opacity)
+                AppLoadPage(sensors: sensors, opened: opened) { apps = false }.transition(.opacity)
             } else if sensors.available {
                 GeometryReader { space in
                     let now = sensors.snapshot
@@ -201,10 +208,7 @@ struct SensorsView: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: now.cores)
         .overlay(alignment: .top) {
             if let core = hoveredCore, core < now.cores.count {
-                CoreCard(
-                    title: coreName(core), load: now.cores[core],
-                    busiest: sensors.appLoads.sorted { $0.cpu > $1.cpu }.prefix(3).map { ($0, $0.cpu / Double(max(now.cores.count, 1))) }
-                )
+                CoreCard(title: coreName(core), load: now.cores[core], role: coreRole(core))
                 // Zero tall and bottom aligned: the card stands on the row's top edge, growing upward.
                 .fixedSize()
                 .frame(height: 0, alignment: .bottom)
@@ -216,6 +220,22 @@ struct SensorsView: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hoveredCore)
     }
 
+    /// What this kind of core is for, and how many of them there are.
+    private func coreRole(_ index: Int) -> String {
+        guard index < sensors.coreKinds.count else { return "" }
+        let kind = sensors.coreKinds[index].kind
+        let same = sensors.coreKinds.filter { $0.kind == kind }
+        let family = "\(same.count) cœurs « \(kind) » (n° \((same.first?.index ?? 0) + 1) à \((same.last?.index ?? 0) + 1))."
+        let job: String
+        switch kind {
+        case "Super": job = "Les plus rapides : ils prennent les tâches lourdes et immédiates (compilation, vidéo, jeux)."
+        case "Performance": job = "Puissants : ils portent le travail soutenu et les tâches de fond qui comptent."
+        case "Efficacité": job = "Économes : ils gèrent les petites tâches de fond pour ménager la batterie."
+        default: job = "Un cœur du processeur."
+        }
+        return job + " " + family
+    }
+
     /// "Cœur 13 · Super".
     private func coreName(_ index: Int) -> String {
         let kind = index < sensors.coreKinds.count ? sensors.coreKinds[index].kind : nil
@@ -223,12 +243,11 @@ struct SensorsView: View {
     }
 }
 
-/// What rests on a core under the pointer: which one it is, how busy, and the applications that are
-/// busiest, since the system doesn't say which process runs on which core.
+/// What rests on a core under the pointer: which one it is, how busy, and what that kind of core is for.
 private struct CoreCard: View {
     let title: String
     let load: Double
-    let busiest: [(AppLoad, Double)]
+    let role: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -238,21 +257,11 @@ private struct CoreCard: View {
                 Text(load.formatted(.percent.precision(.fractionLength(0)))).themeFont(.body, size: 11.5, weight: .semibold)
                     .monospacedDigit()
             }
-            Text("Applications les plus actives").themeFont(.body, size: 9.5, weight: .medium).foregroundStyle(.themeSecondary)
-            ForEach(busiest, id: \.0.id) { app, share in
-                HStack(spacing: 6) {
-                    AppIconView(path: app.path).frame(width: 14, height: 14)
-                    Text(app.name).themeFont(.body, size: 11).lineLimit(1)
-                    Spacer(minLength: 6)
-                    Text(share.formatted(.number.precision(.fractionLength(1))) + " %").themeFont(.body, size: 11)
-                        .monospacedDigit().foregroundStyle(.themeSecondary)
-                }
-            }
-            Text("macOS ne dit pas quel processus tourne sur quel cœur : ce sont les plus actifs de toute la machine.")
-                .themeFont(.body, size: 9).foregroundStyle(.themeSecondary).fixedSize(horizontal: false, vertical: true)
+            Text(role).themeFont(.body, size: 10.5).foregroundStyle(.themeSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(9)
-        .frame(width: 230)
+        .frame(width: 220)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.black.opacity(0.92)))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(.white.opacity(0.12), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
@@ -682,15 +691,24 @@ private struct ScaleBar: View {
     }
 }
 
-/// The hardware page, as a list that opens: the processor and the graphics chip each with their load,
-/// their last minutes and the applications behind it, then the memory.
+/// The hardware page, as a list that opens: the processor, the graphics chip and the memory each with
+/// their load, their last minutes and the applications behind it.
 private struct AppLoadPage: View {
     let sensors: SensorsFeature
     let close: () -> Void
 
-    @State private var cpuOpen = true
-    @State private var gpuOpen = false
+    @State private var cpuOpen: Bool
+    @State private var gpuOpen: Bool
+    @State private var memoryOpen: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(sensors: SensorsFeature, opened: Set<String>, close: @escaping () -> Void) {
+        self.sensors = sensors
+        self.close = close
+        _cpuOpen = State(initialValue: opened.contains("CPU"))
+        _gpuOpen = State(initialValue: opened.contains("GPU"))
+        _memoryOpen = State(initialValue: opened.contains("RAM"))
+    }
 
     var body: some View {
         let now = sensors.snapshot
@@ -713,81 +731,144 @@ private struct AppLoadPage: View {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 14) {
                     usage(
-                        "CPU", load: now.processor, open: $cpuOpen, tint: .accentColor,
-                        history: sensors.history.map(\.processor),
-                        apps: sensors.appLoads.map { ($0, $0.cpu / cores) }.sorted { $0.1 > $1.1 })
+                        "CPU", load: now.processor, open: $cpuOpen, history: sensors.history.map(\.processor),
+                        apps: sensors.appLoads.map { ($0, "\(($0.cpu / cores).formatted(.number.precision(.fractionLength(1)))) %", $0.cpu) }
+                            .sorted { $0.2 > $1.2 }.filter { $0.2 >= 0.05 })
                     usage(
-                        "GPU", load: now.gpuLoad ?? 0, open: $gpuOpen, tint: .orange,
-                        history: sensors.history.map { $0.gpuLoad ?? 0 },
-                        apps: sensors.appLoads.map { ($0, $0.gpu) }.sorted { $0.1 > $1.1 })
-                    Divider().opacity(0.4)
-                    if let memory = now.memory { MemoryBlock(memory: memory) }
+                        "GPU", load: now.gpuLoad ?? 0, open: $gpuOpen, history: sensors.history.map { $0.gpuLoad ?? 0 },
+                        apps: sensors.appLoads.map { ($0, "\($0.gpu.formatted(.number.precision(.fractionLength(1)))) %", $0.gpu) }
+                            .sorted { $0.2 > $1.2 }.filter { $0.2 >= 0.05 })
+                    if let memory = now.memory {
+                        memoryRow(memory)
+                        MemoryDetails(memory: memory)
+                    }
+                    scale
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 2)
+                .padding(.bottom, 14)
             }
             .scrollIndicators(.never)
-            .fadingEdges()
+            // Only the foot fades: a fade at the top would dim the first row.
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 14)
+                }
+            }
         }
         .padding(.horizontal, 14)
-        .padding(.top, 14)
-        .padding(.bottom, 10)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: cpuOpen)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: gpuOpen)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: memoryOpen)
+    }
+
+    /// The four steps, with where each begins.
+    private var scale: some View {
+        HStack(spacing: 10) {
+            ForEach(HeatZone.allCases, id: \.self) { zone in
+                HStack(spacing: 4) {
+                    Circle().fill(zone.loadColor).frame(width: 6, height: 6)
+                    Text("\(zone.title) \(LoadScale.range(of: zone))").themeFont(.body, size: 9.5)
+                        .foregroundStyle(.themeSecondary)
+                }
+            }
+        }
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// A heading row: chevron, name, bar, a pastille and the figure.
+    private func heading(
+        _ title: String, load: Double, color: Color, badge: (String, Color), open: Binding<Bool>
+    ) -> some View {
+        Button { open.wrappedValue.toggle() } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+                    .rotationEffect(.degrees(open.wrappedValue ? 90 : 0))
+                    .foregroundStyle(.themeSecondary).frame(width: 10)
+                Text(title).themeFont(.body, size: 12, weight: .semibold).frame(width: 38, alignment: .leading)
+                Capsule().fill(.themeInk.opacity(0.1)).frame(height: 6)
+                    .overlay(alignment: .leading) {
+                        GeometryReader { space in
+                            Capsule().fill(color).frame(width: max(space.size.width * min(max(load, 0), 1), load > 0.005 ? 4 : 0))
+                        }
+                    }
+                HStack(spacing: 4) {
+                    Circle().fill(badge.1).frame(width: 6, height: 6)
+                    Text(badge.0).themeFont(.body, size: 10, weight: .semibold)
+                }
+                .padding(.horizontal, 7).frame(height: 18)
+                .background(Capsule().fill(badge.1.opacity(0.16)))
+                Text(load.formatted(.percent.precision(.fractionLength(0)))).themeFont(.body, size: 12, weight: .semibold)
+                    .monospacedDigit().contentTransition(.numericText()).frame(width: 44, alignment: .trailing)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(Int((load * 100).rounded())) pour cent, \(badge.0)")
+        .accessibilityHint(open.wrappedValue ? "Replier" : "Déplier la liste des applications")
     }
 
     private func usage(
-        _ title: String, load: Double, open: Binding<Bool>, tint: Color, history: [Double],
-        apps: [(AppLoad, Double)]
+        _ title: String, load: Double, open: Binding<Bool>, history: [Double], apps: [(AppLoad, String, Double)]
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button { open.wrappedValue.toggle() } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
-                        .rotationEffect(.degrees(open.wrappedValue ? 90 : 0))
-                        .foregroundStyle(.themeSecondary).frame(width: 10)
-                    Text(title).themeFont(.body, size: 12, weight: .semibold).frame(width: 36, alignment: .leading)
-                    Capsule().fill(.themeInk.opacity(0.1)).frame(height: 6)
-                        .overlay(alignment: .leading) {
-                            GeometryReader { space in
-                                Capsule().fill(tint).frame(width: max(space.size.width * min(max(load, 0), 1), load > 0.005 ? 4 : 0))
-                            }
-                        }
-                    Text(load.formatted(.percent.precision(.fractionLength(0)))).themeFont(.body, size: 12, weight: .semibold)
-                        .monospacedDigit().contentTransition(.numericText()).frame(width: 44, alignment: .trailing)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(title), \(Int((load * 100).rounded())) pour cent")
-            .accessibilityHint(open.wrappedValue ? "Replier" : "Déplier la liste des applications")
+        let zone = LoadScale.zone(of: load)
+        return VStack(alignment: .leading, spacing: 6) {
+            heading(title, load: load, color: zone.loadColor, badge: (zone.title, zone.loadColor), open: open)
             if open.wrappedValue {
-                LoadSpark(values: history, tint: tint).frame(height: 26)
-                if !sensors.appsMeasured {
-                    Text("Mesure en cours…").themeFont(.body, size: 10.5).foregroundStyle(.themeSecondary)
-                        .padding(.leading, 18)
-                } else {
-                    let rows = apps.filter { $0.1 >= 0.0005 || $0.1 * 100 >= 0.05 }.prefix(40)
-                    VStack(spacing: 1) {
-                        ForEach(Array(rows), id: \.0.id) { app, share in
-                            HStack(spacing: 8) {
-                                AppIconView(path: app.path).frame(width: 18, height: 18)
-                                Text(AppNames.readable(app.name)).themeFont(.body, size: 11.5).lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text((share * (title == "CPU" ? 1 : 1)).formatted(.number.precision(.fractionLength(1))) + " %")
-                                    .themeFont(.body, size: 11.5, weight: .medium).monospacedDigit()
-                                    .foregroundStyle(.themeSecondary)
-                            }
-                            .frame(height: 22)
-                            .accessibilityElement(children: .combine)
-                        }
+                LoadSpark(values: history, tint: zone.loadColor).frame(height: 26)
+                appList(apps.map { ($0.0, $0.1) }, empty: "Aucune application active")
+            }
+        }
+    }
+
+    private func memoryRow(_ memory: MemoryReading) -> some View {
+        let load = Double(memory.used) / Double(max(memory.total, 1))
+        let badge: (String, Color) =
+            switch memory.pressure {
+            case 4: ("Critique", HeatZone.critical.loadColor)
+            case 2: ("Avertissement", HeatZone.high.loadColor)
+            default: ("Normale", HeatZone.normal.loadColor)
+            }
+        return VStack(alignment: .leading, spacing: 6) {
+            heading("RAM", load: load, color: badge.1, badge: badge, open: $memoryOpen)
+            if memoryOpen {
+                LoadSpark(
+                    values: sensors.history.map { $0.memory.map { Double($0.used) / Double(max($0.total, 1)) } ?? 0 },
+                    tint: badge.1
+                )
+                .frame(height: 26)
+                let rows = sensors.appLoads.filter { $0.memory > 0 }.sorted { $0.memory > $1.memory }
+                appList(
+                    rows.map { ($0, ByteCountFormatter.string(fromByteCount: Int64($0.memory), countStyle: .memory)) },
+                    empty: "Mesure en cours…")
+            }
+        }
+    }
+
+    /// The applications behind a figure, the heaviest first, with their icons.
+    @ViewBuilder private func appList(_ rows: [(AppLoad, String)], empty: String) -> some View {
+        if !sensors.appsMeasured || rows.isEmpty {
+            Text(sensors.appsMeasured ? empty : "Mesure en cours…").themeFont(.body, size: 10.5)
+                .foregroundStyle(.themeSecondary).padding(.leading, 18)
+        } else {
+            VStack(spacing: 1) {
+                ForEach(rows.prefix(40), id: \.0.id) { app, figure in
+                    HStack(spacing: 8) {
+                        AppIconView(path: app.path).frame(width: 18, height: 18)
+                        Text(AppNames.readable(app.name)).themeFont(.body, size: 11.5).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(figure).themeFont(.body, size: 11.5, weight: .medium).monospacedDigit()
+                            .foregroundStyle(.themeSecondary)
                     }
-                    .padding(.leading, 18)
-                    if rows.isEmpty {
-                        Text("Aucune application active").themeFont(.body, size: 10.5).foregroundStyle(.themeSecondary)
-                            .padding(.leading, 18)
-                    }
+                    .frame(height: 22)
+                    .accessibilityElement(children: .combine)
                 }
             }
+            .padding(.leading, 18)
         }
     }
 }
@@ -822,57 +903,31 @@ private struct LoadSpark: View {
     }
 }
 
-/// The memory: the pressure the system reports, what is used, and what that is made of.
-private struct MemoryBlock: View {
+/// What the memory is made of, and how long the Mac has been on.
+private struct MemoryDetails: View {
     let memory: MemoryReading
 
     private func size(_ bytes: UInt64) -> String {
         ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .memory)
     }
 
-    private var pressure: (title: String, color: Color) {
-        switch memory.pressure {
-        case 4: ("Critique", .red)
-        case 2: ("Avertissement", .orange)
-        default: ("Normale", Color(hue: 0.37, saturation: 0.7, brightness: 0.92))
-        }
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text("Mémoire").themeFont(.body, size: 12, weight: .bold)
-            HStack(spacing: 8) {
-                Text("Pression").themeFont(.body, size: 11.5)
-                HStack(spacing: 5) {
-                    Circle().fill(pressure.color).frame(width: 7, height: 7)
-                    Text(pressure.title).themeFont(.body, size: 11, weight: .semibold)
-                }
-                .padding(.horizontal, 8).frame(height: 20)
-                .background(Capsule().fill(pressure.color.opacity(0.18)))
-                Spacer()
-                Text("\(size(memory.used)) / \(size(memory.total))").themeFont(.body, size: 11.5, weight: .medium)
-                    .monospacedDigit()
-            }
-            Capsule().fill(.themeInk.opacity(0.1)).frame(height: 5)
-                .overlay(alignment: .leading) {
-                    GeometryReader { space in
-                        Capsule().fill(pressure.color)
-                            .frame(width: space.size.width * min(Double(memory.used) / Double(max(memory.total, 1)), 1))
-                    }
-                }
-            line("Compressée", memory.compressed)
-            line("Fichiers en cache", memory.cached)
-            line("Swap utilisé", memory.swap)
+        VStack(alignment: .leading, spacing: 4) {
+            line("Utilisée", "\(size(memory.used)) sur \(size(memory.total))")
+            line("Compressée", size(memory.compressed))
+            line("Fichiers en cache", size(memory.cached))
+            line("Swap utilisé", size(memory.swap))
             Text("Allumé depuis \(Duration.seconds(ProcessInfo.processInfo.systemUptime).formatted(.units(allowed: [.days, .hours, .minutes], width: .narrow)))")
                 .themeFont(.body, size: 10.5).foregroundStyle(.themeSecondary).padding(.top, 2)
         }
+        .padding(.leading, 18)
     }
 
-    private func line(_ title: String, _ bytes: UInt64) -> some View {
+    private func line(_ title: String, _ value: String) -> some View {
         HStack {
             Text(title).themeFont(.body, size: 11.5).foregroundStyle(.themeSecondary)
             Spacer()
-            Text(size(bytes)).themeFont(.body, size: 11.5, weight: .medium).monospacedDigit()
+            Text(value).themeFont(.body, size: 11.5, weight: .medium).monospacedDigit()
         }
     }
 }

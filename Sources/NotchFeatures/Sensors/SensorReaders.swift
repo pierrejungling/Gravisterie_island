@@ -281,6 +281,8 @@ public struct AppLoad: Identifiable, Equatable, Sendable {
     public var cpu: Double
     /// Percent of the graphics chip's time.
     public var gpu: Double
+    /// Memory the app holds, in bytes, all its processes together.
+    public var memory: UInt64 = 0
 }
 
 /// Works out each application's load between two readings: the processor time every process of the
@@ -313,6 +315,7 @@ final class AppLoadReader: @unchecked Sendable {
         pids = Array(pids.prefix(Int(max(count, 0)))).filter { $0 > 0 }
 
         var current: [Int32: (cpu: UInt64, gpu: UInt64)] = [:]
+        var memories: [Int32: UInt64] = [:]
         for pid in pids {
             var usage = rusage_info_v4()
             let status = withUnsafeMutablePointer(to: &usage) {
@@ -320,6 +323,7 @@ final class AppLoadReader: @unchecked Sendable {
             }
             let cpu = status == 0 ? (usage.ri_user_time &+ usage.ri_system_time) &* timebase.numer / timebase.denom : 0
             current[pid] = (cpu, gpuTimes[pid]?.time ?? 0)
+            if status == 0 { memories[pid] = usage.ri_phys_footprint }
         }
         for (pid, client) in gpuTimes where current[pid] == nil { current[pid] = (0, client.time) }
         defer {
@@ -332,14 +336,16 @@ final class AppLoadReader: @unchecked Sendable {
 
         var groups: [String: AppLoad] = [:]
         for (pid, time) in current {
-            guard let before = last[pid] else { continue }
-            let cpu = Double(time.cpu &- before.cpu) / wall * 100
-            let gpu = Double(time.gpu &- before.gpu) / wall * 100
-            guard cpu > 0.04 || gpu > 0.04 else { continue }
+            let before = last[pid]
+            let cpu = before.map { Double(time.cpu &- $0.cpu) / wall * 100 } ?? 0
+            let gpu = before.map { Double(time.gpu &- $0.gpu) / wall * 100 } ?? 0
+            let memory = memories[pid] ?? 0
+            guard cpu > 0.04 || gpu > 0.04 || memory > 0 else { continue }
             let who = identity(of: pid, fallback: gpuTimes[pid]?.name)
             var group = groups[who.key] ?? AppLoad(id: who.key, name: who.name, path: who.path, cpu: 0, gpu: 0)
             group.cpu += max(cpu, 0)
             group.gpu += max(gpu, 0)
+            group.memory += memory
             groups[who.key] = group
         }
         return Array(groups.values)

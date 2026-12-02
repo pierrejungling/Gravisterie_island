@@ -155,6 +155,43 @@ enum HeatZone: Int, CaseIterable, Sendable {
     }
 }
 
+/// How busy a processor, a graphics chip or the memory is, in four steps with their words.
+enum LoadScale {
+    /// Where each step after the first begins, as a fraction.
+    static let limits: [Double] = [0.5, 0.75, 0.9]
+
+    static func zone(of load: Double) -> HeatZone {
+        HeatZone(rawValue: limits.filter { load >= $0 }.count) ?? .critical
+    }
+
+    /// "moins de 50 %", "50 à 75 %"...
+    static func range(of zone: HeatZone) -> String {
+        let l = limits.map { Int($0 * 100) }
+        switch zone {
+        case .normal: return "moins de \(l[0]) %"
+        case .sustained: return "\(l[0]) à \(l[1]) %"
+        case .high: return "\(l[1]) à \(l[2]) %"
+        case .critical: return "\(l[2]) % et plus"
+        }
+    }
+
+    static func color(of load: Double) -> Color {
+        // A zone's own color, in the middle of its steps.
+        zone(of: load).loadColor
+    }
+}
+
+extension HeatZone {
+    var loadColor: Color {
+        switch self {
+        case .normal: Color(hue: 0.37, saturation: 0.70, brightness: 0.92)
+        case .sustained: Color(hue: 0.14, saturation: 0.80, brightness: 1.0)
+        case .high: Color(hue: 0.07, saturation: 0.85, brightness: 1.0)
+        case .critical: Color(hue: 0.99, saturation: 0.75, brightness: 1.0)
+        }
+    }
+}
+
 /// How far back the graph looks.
 enum SensorRange: String, CaseIterable, Identifiable, Sendable {
     case minutes3, minutes15, hour1, hours6

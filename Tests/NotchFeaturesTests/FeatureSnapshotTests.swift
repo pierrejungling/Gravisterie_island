@@ -307,13 +307,15 @@ struct FeatureSnapshotTests {
         sensors.series = .chip
         sensors.range = .minutes3
         sensors.show(apps: [
-            AppLoad(id: "a", name: "ScreenFlow", path: "/Applications/Safari.app", cpu: 90, gpu: 3),
-            AppLoad(id: "b", name: "Claude", path: "/Applications/Safari.app", cpu: 60, gpu: 1.2),
-            AppLoad(id: "c", name: "Google Chrome", path: "/Applications/Safari.app", cpu: 40, gpu: 14),
-            AppLoad(id: "d", name: "WindowServer", path: nil, cpu: 12, gpu: 22),
-            AppLoad(id: "e", name: "Xcode", path: "/Applications/Safari.app", cpu: 4, gpu: 0.1),
+            AppLoad(id: "a", name: "ScreenFlow", path: "/Applications/Safari.app", cpu: 90, gpu: 3, memory: 2_400_000_000),
+            AppLoad(id: "b", name: "Claude", path: "/Applications/Safari.app", cpu: 60, gpu: 1.2, memory: 3_100_000_000),
+            AppLoad(id: "c", name: "Google Chrome", path: "/Applications/Safari.app", cpu: 40, gpu: 14, memory: 5_200_000_000),
+            AppLoad(id: "d", name: "WindowServer", path: nil, cpu: 12, gpu: 22, memory: 900_000_000),
+            AppLoad(id: "e", name: "Xcode", path: "/Applications/Safari.app", cpu: 4, gpu: 0.1, memory: 1_700_000_000),
         ])
         try render(SensorsView(sensors: sensors, apps: true), name: "sensors-hardware", size: CGSize(width: 640, height: 300), settles: true)
+        try render(SensorsView(sensors: sensors, apps: true, opened: ["CPU", "GPU", "RAM"]), name: "sensors-hardware-all", size: CGSize(width: 640, height: 400), settles: true)
+        try render(SensorsView(sensors: sensors, apps: true, opened: []), name: "sensors-hardware-closed", size: CGSize(width: 640, height: 300), settles: true)
         try render(SensorsView(sensors: sensors, apps: true), name: "sensors-hardware-narrow", settles: true)
         try render(SensorsView(sensors: sensors, hovering: 14), name: "sensors-core-hover", size: CGSize(width: 640, height: 300), settles: true)
         sensors.helper = .missing
