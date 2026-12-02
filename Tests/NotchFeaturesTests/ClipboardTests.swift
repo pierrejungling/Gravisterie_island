@@ -82,12 +82,16 @@ struct ClipboardTests {
         clipboard.phase = .background
         clipboard.startRecording()
         var ticks = 0
+        var heard: [CopySound] = []
         let before = ClipboardFeature.copySound
-        ClipboardFeature.copySound = { ticks += 1 }
+        ClipboardFeature.copySound = { choice in
+            ticks += 1
+            heard.append(choice)
+        }
         defer { ClipboardFeature.copySound = before }
         copy("one")
         clipboard.check()
-        #expect(ticks == 1)
+        #expect(ticks == 1 && heard == [.alert], "the system's alert sound, unless another is chosen")
         copy("secret", marked: "org.nspasteboard.ConcealedType")
         clipboard.check()
         #expect(ticks == 1, "what isn't kept makes no sound")

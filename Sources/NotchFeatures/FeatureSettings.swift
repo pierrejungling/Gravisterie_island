@@ -185,9 +185,21 @@ private struct ClipboardSettings: View {
             .disabled(!clipboard.isRecording)
             Toggle(isOn: Binding(get: { clipboard.soundsCopies }, set: { clipboard.soundsCopies = $0 })) {
                 Text("Jouer un son à chaque copie")
-                Text("Un petit tic qui confirme que la copie est bien dans l'historique.")
+                Text("Confirme que la copie est bien dans l'historique.")
             }
             .disabled(!clipboard.isRecording)
+            Picker(
+                selection: Binding(get: { clipboard.copySoundChoice }, set: {
+                    clipboard.copySoundChoice = $0
+                    $0.play()
+                })
+            ) {
+                ForEach(CopySound.allCases) { Text($0.title).tag($0) }
+            } label: {
+                Text("Son de la copie")
+                Text("Par défaut, le son d'alerte choisi dans Réglages Système › Son.")
+            }
+            .disabled(!clipboard.isRecording || !clipboard.soundsCopies)
             Picker(
                 selection: Binding(get: { clipboard.imageFileChoice }, set: { clipboard.imageFileChoice = $0 })
             ) {

@@ -72,6 +72,11 @@ public final class ClipboardFeature: NotchFeature {
     public var soundsCopies: Bool {
         didSet { defaults.set(soundsCopies, forKey: Self.soundKey) }
     }
+    /// Which sound: by default the alert sound chosen in System Settings, as a copy confirmed by a
+    /// clipboard manager's notification sounds.
+    public var copySoundChoice: CopySound {
+        didSet { defaults.set(copySoundChoice.rawValue, forKey: Self.soundChoiceKey) }
+    }
     /// Per-feature setting: saying so in the island, for each copy that is kept. On unless turned off.
     public var announcesCopies: Bool {
         didSet { defaults.set(announcesCopies, forKey: Self.announceKey) }
@@ -100,6 +105,7 @@ public final class ClipboardFeature: NotchFeature {
     private static let imageChoiceKey = "clipboard.imageFileChoice"
     private static let announceKey = "clipboard.announcesCopies"
     private static let soundKey = "clipboard.soundsCopies"
+    private static let soundChoiceKey = "clipboard.copySound"
 
     @ObservationIgnored private let pasteboard: NSPasteboard
     @ObservationIgnored private let defaults: UserDefaults
@@ -137,6 +143,7 @@ public final class ClipboardFeature: NotchFeature {
         isRecording = defaults.bool(forKey: Self.recordingKey)
         announcesCopies = defaults.object(forKey: Self.announceKey) as? Bool ?? true
         soundsCopies = defaults.object(forKey: Self.soundKey) as? Bool ?? true
+        copySoundChoice = defaults.string(forKey: Self.soundChoiceKey).flatMap(CopySound.init(rawValue:)) ?? .alert
         imageFileChoice =
             defaults.string(forKey: Self.imageChoiceKey).flatMap(ImageFileChoice.init) ?? .image
     }
@@ -359,19 +366,16 @@ public final class ClipboardFeature: NotchFeature {
         trim()
         save()
         if announcesCopies { onActivity?(Self.activity(for: item)) }
-        if soundsCopies { Self.playCopied() }
+        if soundsCopies { Self.copySound(copySoundChoice) }
     }
 
-    /// A short, soft tick that says the copy was kept.
-    @MainActor static var copySound: (() -> Void) = {
-        // A test run stays quiet.
+    /// Plays the sound that says a copy was kept. Replaceable, so a test run stays quiet.
+    @MainActor static var copySound: (CopySound) -> Void = { choice in
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
             ProcessInfo.processInfo.environment["SWIFT_TESTING_ENABLED"] == nil
         else { return }
-        NSSound(named: "Tink")?.play()
+        choice.play()
     }
-
-    private static func playCopied() { copySound() }
 
     /// What the island says about a copy: a symbol for its kind, and a few words of it.
     static func activity(for item: ClipItem) -> Activity {
@@ -449,6 +453,32 @@ public final class ClipboardFeature: NotchFeature {
             try JSONEncoder().encode(items).write(to: storeURL, options: .atomic)
         } catch {
             Log.features.error("Couldn't save the clipboard history: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+}
+
+/// The sound a kept copy makes.
+public enum CopySound: String, CaseIterable, Identifiable, Sendable {
+    /// The alert sound set in System Settings.
+    case alert, tink, pop, glass
+
+    public var id: Self { self }
+
+    public var title: String {
+        switch self {
+        case .alert: "Son d'alerte du système"
+        case .tink: "Tink"
+        case .pop: "Pop"
+        case .glass: "Glass"
+        }
+    }
+
+    @MainActor func play() {
+        switch self {
+        case .alert: NSSound.beep()
+        case .tink: NSSound(named: "Tink")?.play()
+        case .pop: NSSound(named: "Pop")?.play()
+        case .glass: NSSound(named: "Glass")?.play()
         }
     }
 }
