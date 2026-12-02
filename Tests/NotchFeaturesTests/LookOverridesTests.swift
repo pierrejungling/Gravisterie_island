@@ -16,12 +16,18 @@ struct LookOverridesTests {
     private func made(now: @escaping () -> Date, applied: @escaping (URL) -> Void = { _ in }) throws -> LookOverrides {
         let page = root.appending(path: "page")
         try FileManager.default.createDirectory(at: page.appending(path: "inner"), withIntermediateDirectories: true)
-        try "<html></html>".write(to: page.appending(path: "inner/index.html"), atomically: true, encoding: .utf8)
+        let html = "<script>window.GV_FORCE=null;/*GVFORCE*/ var x = 1;</script>"
+        try html.write(to: page.appending(path: "inner/index.html"), atomically: true, encoding: .utf8)
+        try html.write(to: page.appending(path: "page.html"), atomically: true, encoding: .utf8)
+        let saver = root.appending(path: "saver")
+        try FileManager.default.createDirectory(at: saver, withIntermediateDirectories: true)
+        try html.write(to: saver.appending(path: "page.html"), atomically: true, encoding: .utf8)
         try FileManager.default.createDirectory(at: root.appending(path: "wallpaper"), withIntermediateDirectories: true)
         let look = LookOverrides(
             defaults: defaults, wallpaperFolder: root.appending(path: "wallpaper"),
             isDay: { DayNight.isDay(at: $0) }, now: now, applyWallpaper: applied)
-        look.setAnimatedFolder(page)
+        look.setFolder(page, for: .animated)
+        look.setFolder(saver, for: .saver)
         return look
     }
 
@@ -43,6 +49,24 @@ struct LookOverridesTests {
         }
         look.choose(.auto, for: .animated)
         #expect(read("page/gv-mode.js") == "window.GV_FORCE=null;\n")
+    }
+
+    @Test func theChoiceIsAlsoWrittenInsideThePageForAScreenSaverThatStartsFresh() throws {
+        let look = try made(now: { noon })
+        look.choose(.nuit, for: .animated)
+        let page = try #require(read("page/page.html"))
+        #expect(page.contains("mode:\"nuit\"};/*GVFORCE*/") && page.contains("var x = 1;"), "only the marker changes")
+        look.choose(.auto, for: .animated)
+        #expect(try #require(read("page/page.html")).contains("window.GV_FORCE=null;/*GVFORCE*/"))
+    }
+
+    @Test func theScreenSaverAndThePageAreHeldApartFromEachOther() throws {
+        let look = try made(now: { noon })
+        look.choose(.nuit, for: .saver)
+        #expect(look.saver == .nuit && look.animated == .auto)
+        #expect(read("saver/gv-mode.js")?.contains("nuit") == true)
+        #expect(read("page/gv-mode.js") == nil, "the other page is left alone")
+        #expect(look.until(.saver) != nil && look.until(.animated) == nil)
     }
 
     @Test func theDesktopIsHeldThroughItsHourlyScript() throws {

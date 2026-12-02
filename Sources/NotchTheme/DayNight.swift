@@ -25,6 +25,15 @@ public enum DayNight {
         return (date(noon - angle / 360), date(noon + angle / 360))
     }
 
+    /// The next sunrise or sunset after `now`: when it is, and whether it's a sunrise.
+    public static func next(after now: Date = .now) -> (time: Date, rises: Bool) {
+        let events = (-1...2).flatMap { offset -> [(time: Date, rises: Bool)] in
+            let (rise, set) = sun(on: now.addingTimeInterval(Double(offset) * day))
+            return [(rise, true), (set, false)]
+        }
+        return events.filter { $0.time > now }.min { $0.time < $1.time } ?? (now.addingTimeInterval(day), true)
+    }
+
     /// Whether the last sunrise or sunset before `now` was a sunrise.
     public static func isDay(at now: Date = .now) -> Bool {
         let events = (-1...2).flatMap { offset -> [(time: Date, rises: Bool)] in

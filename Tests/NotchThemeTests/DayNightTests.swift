@@ -17,4 +17,13 @@ struct DayNightTests {
         #expect(DayNight.isDay(at: try at(time)) == day)
     }
 
+    @Test func theNextChangeIsTheNextSunriseOrSunset() throws {
+        let noon = try at("2026-12-01T12:00:00Z")
+        let sunset = DayNight.next(after: noon)
+        #expect(!sunset.rises && sunset.time > noon && sunset.time < noon.addingTimeInterval(6 * 3600))
+        #expect(!DayNight.isDay(at: sunset.time.addingTimeInterval(1)) && DayNight.isDay(at: sunset.time.addingTimeInterval(-1)))
+        let night = try at("2026-12-01T22:00:00Z")
+        let sunrise = DayNight.next(after: night)
+        #expect(sunrise.rises && sunrise.time > night && sunrise.time < night.addingTimeInterval(12 * 3600))
+    }
 }
