@@ -161,6 +161,7 @@ extension SettingsSelection.Page {
             case .respire: (feature.symbol, .orange)
             case .printer: (feature.symbol, .green)
             case .sensors: (feature.symbol, .red)
+            case .downloads: (feature.symbol, .blue)
             }
         }
     }
@@ -192,6 +193,7 @@ extension SettingsSelection.Page {
             case .agents: "Quand Claude Code ou Codex a besoin de toi ou a terminé."
             case .respire: "Le logo Apple lumineux du MacBook : respiration, fixe, macOS ou éteint."
             case .printer: "Ton imprimante Bambu Lab : avancement, heure de fin, températures et bobines."
+            case .downloads: "Ce qui arrive dans Téléchargements : avancement, vitesse et temps restant dans l'île, et les derniers fichiers."
             case .sensors: "Températures de la puce, du SSD et de la batterie, ventilateurs, consommation et charge de chaque cœur."
             }
         }

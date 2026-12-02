@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let respire = RespireFeature()
     private let printer = PrinterFeature()
     private let sensors = SensorsFeature()
+    private let downloads = DownloadsFeature()
     private let home = HomeFeature()
     private lazy var features = FeatureHost(featureList)
     // System live activities, which belong to no tab.
@@ -85,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #else
             [
                 home, media, shelf, clipboard, calendar, tasks, notes, shortcuts, timer, network, mirror, prompter,
-                usage, agents, respire, printer, sensors,
+                usage, agents, respire, printer, sensors, downloads,
             ]
         #endif
     }
@@ -131,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .respire: return AnyView(respire.view)
         case .printer: return AnyView(printer.view)
         case .sensors: return AnyView(sensors.view)
+        case .downloads: return AnyView(downloads.view)
         case .prompter: return AnyView(prompter.view)
         case .usage:
             #if APP_STORE
@@ -175,7 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .network: return section(network.settingsView)
         case .prompter: return section(prompter.settingsView)
         case .printer: return section(printer.settingsView)
-        case .home, .timer, .mirror, .respire, .sensors: return nil
+        case .home, .timer, .mirror, .respire, .sensors, .downloads: return nil
         case .usage:
             #if APP_STORE
                 return nil
@@ -223,6 +225,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         media.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .media) }
         printer.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         printer.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .printer) }
+        downloads.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
+        downloads.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .downloads) }
         shelf.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         calendar.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         calendar.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .calendar) }

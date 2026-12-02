@@ -78,7 +78,8 @@ struct WingLayout: Equatable {
 
     static func glyph(of activity: Activity, compact: Bool = false) -> CGFloat {
         if NotchMetrics.isMusic(activity) { return compact ? 22 : 20 }
-        if compact, NotchMetrics.isPrint(activity) { return 19 }
+        if compact, NotchMetrics.isPrint(activity) || NotchMetrics.isDownload(activity) { return 19 }
+        if NotchMetrics.isDownload(activity) { return 14 }
         if NotchMetrics.isPrint(activity) { return 12 }
         if NotchMetrics.isAgent(activity) { return 13 }
         return activity.artwork != nil ? 18 : 14
@@ -99,6 +100,11 @@ struct WingLayout: Equatable {
             let words = text(activity.caption, 11.5, .semibold)
             let detail = text(activity.detail, 11.5, .medium)
             return words + (detail > 0 ? 8 + detail : 0) + 8 + figure
+        }
+        if NotchMetrics.isDownload(activity) {
+            let figure = text(activity.title, 12.5, .semibold) + 5 + 14
+            guard full else { return figure }
+            return min(text(activity.caption, 11.5, .semibold), 150) + 8 + figure
         }
         if NotchMetrics.isAgent(activity) {
             switch ClaudePill.mood(of: activity) {
@@ -208,6 +214,8 @@ struct NotchWings: View {
             if layout.compact { MusicPill(activity: activity).bars } else { MusicPill(activity: activity).cover }
         } else if NotchMetrics.isPrint(activity) {
             BambuMark().fill(.white).frame(width: 11, height: 14)
+        } else if NotchMetrics.isDownload(activity) {
+            DownloadPill(activity: activity).arrow
         } else if NotchMetrics.isAgent(activity) {
             if ClaudePill.mood(of: activity) == .working {
                 ClaudeSpinner().frame(width: 14, height: 14)
@@ -244,6 +252,19 @@ struct NotchWings: View {
                     .foregroundStyle(pill.tint).padding(.leading, full ? 3 : 0)
                 pill.ring
             }
+            }
+        } else if NotchMetrics.isDownload(activity) {
+            let pill = DownloadPill(activity: activity)
+            HStack(spacing: 5) {
+                if full {
+                    if let caption = activity.caption {
+                        Text(caption).font(.system(size: 11.5, weight: .semibold)).frame(maxWidth: 150)
+                            .truncationMode(.middle)
+                    }
+                }
+                Text(activity.title).font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(DownloadRing.blue).padding(.leading, full ? 3 : 0)
+                pill.ring
             }
         } else if NotchMetrics.isAgent(activity) {
             let pill = ClaudePill(activity: activity)
@@ -295,6 +316,8 @@ struct ActivityMark: View {
             MusicPill(activity: activity).bars
         } else if NotchMetrics.isPrint(activity) {
             PrinterPill(activity: activity).markedRing
+        } else if NotchMetrics.isDownload(activity) {
+            DownloadPill(activity: activity).mark
         } else if NotchMetrics.isAgent(activity) {
             ClaudePill(activity: activity).liveMark
         } else if let artwork = activity.artwork.flatMap(NSImage.init(data:)) {

@@ -27,6 +27,8 @@
 	<array>
 		<string>_FC9F5ED42C8A._tcp</string>
 	</array>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Gravisterie Island suit ce qui arrive dans Téléchargements pour afficher l'avancement dans l'île. Rien n'est déplacé ni supprimé.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Gravisterie Island utilise ton réseau local pour la caméra de ton imprimante 3D et pour le partage avec un téléphone Android (Quick Share).</string>
 	<key>OpenNotchCommit</key>

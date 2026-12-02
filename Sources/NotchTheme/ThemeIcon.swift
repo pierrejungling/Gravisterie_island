@@ -116,6 +116,7 @@ public struct ThemeIcon: View {
         // Respire drives the lit Apple logo, so every set shows it as that logo.
         if case .feature(.respire) = role { return "apple.logo" }
         if case .feature(.sensors) = role { return "thermometer.medium" }
+        if case .feature(.downloads) = role { return "arrow.down.circle" }
         // The clipboard is a paperclip in every set.
         if case .feature(.clipboard) = role { return "paperclip" }
         // The printer wears its maker's mark in every set.

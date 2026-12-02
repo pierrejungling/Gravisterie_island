@@ -28,6 +28,8 @@ struct NotchMetrics: Equatable {
     }
     /// A print, which a floating pill shows as the iPhone's Dynamic Island does.
     static func isPrint(_ activity: Activity) -> Bool { activity.feature == .printer && activity.level != nil }
+    /// A download into the Downloads folder, a blue ring of its own.
+    static func isDownload(_ activity: Activity) -> Bool { activity.feature == .downloads && activity.level != nil }
     /// A coding agent's status, which a floating pill keeps small.
     static func isAgent(_ activity: Activity) -> Bool { activity.feature == .agents }
 
@@ -35,7 +37,7 @@ struct NotchMetrics: Equatable {
     static func ownWidth(of activity: Activity) -> CGFloat? {
         isPrint(activity)
             ? PrinterPill.width(of: activity)
-            : isAgent(activity) ? ClaudePill.width(of: activity) : isMusic(activity) ? pillMusicWidth : nil
+            : isDownload(activity) ? DownloadPill.width(of: activity) : isAgent(activity) ? ClaudePill.width(of: activity) : isMusic(activity) ? pillMusicWidth : nil
     }
     static let pillMaxWidth: CGFloat = 400  // the most the pill grows around a live activity
     static let pillInset: CGFloat = 3  // gap above the floating pill
@@ -131,7 +133,7 @@ struct NotchMetrics: Equatable {
         case .transient(let activity) where notch != nil:
             // Left and right of the camera, in the height of the menu bar.
             CGSize(width: housing.width + wingGap + wings(for: [activity]).span, height: housing.height)
-        case .transient(let activity) where notch == nil && (Self.isPrint(activity) || Self.isAgent(activity)):
+        case .transient(let activity) where notch == nil && (Self.isPrint(activity) || Self.isDownload(activity) || Self.isAgent(activity)):
             CGSize(width: Self.ownWidth(of: activity) ?? 0, height: housing.height)
         case .transient(let activity) where activity.level != nil:
             // A level (volume, battery) keeps to the notch's width: one row under the camera housing,
