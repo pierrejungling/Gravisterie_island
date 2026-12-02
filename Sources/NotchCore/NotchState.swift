@@ -18,7 +18,7 @@ public enum FeatureID: String, CaseIterable, Hashable, Sendable {
         case .media: "play.circle"
         case .sound: "speaker.wave.2"
         case .shelf: "tray.full"
-        case .clipboard: "list.clipboard"
+        case .clipboard: "paperclip"
         case .calendar: Self.today
         case .tasks: "checklist"
         case .notes: "note.text"
