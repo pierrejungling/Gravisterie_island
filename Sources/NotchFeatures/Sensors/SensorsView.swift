@@ -800,7 +800,7 @@ private struct HardwareSection: View {
             switch memory.pressure {
             case 4: ("Critique", HeatZone.critical.loadColor)
             case 2: ("Avertissement", HeatZone.high.loadColor)
-            default: ("Normale", HeatZone.normal.loadColor)
+            default: ("Normal", HeatZone.normal.loadColor)
             }
         return VStack(alignment: .leading, spacing: 6) {
             heading("RAM", load: load, color: badge.1, badge: badge, open: $memoryOpen)
