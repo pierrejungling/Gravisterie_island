@@ -686,6 +686,8 @@ private struct TimerLayout: View {
                 Rectangle().fill(.themeInk.opacity(0.1)).frame(height: 1)
                 autoSection
             }
+            // Clear of the top fade, so the first line reads whole under the mode switch.
+            .padding(.top, 12)
             .padding(.bottom, 8)
         }
         .scrollIndicators(.never)

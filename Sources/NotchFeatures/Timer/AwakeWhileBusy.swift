@@ -65,6 +65,12 @@ extension TimerFeature {
     /// so a pause between two jobs doesn't put it to sleep.
     func updateAutoAwake() {
         watchApps()
+        // Turned off: the Mac may sleep now, without the grace.
+        guard autoAwake else {
+            autoRelease?.cancel()
+            if autoHolds || autoAssertion != 0 { releaseAuto() }
+            return
+        }
         let reasons = autoReasons
         if !reasons.isEmpty {
             autoRelease?.cancel()

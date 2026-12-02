@@ -143,9 +143,10 @@ struct AwakeWhileBusyTests {
         #expect(timer.autoReasons == [.downloads])
         timer.report(.downloads, busy: false)
         #expect(timer.autoReasons.isEmpty && timer.autoHolds, "a two-minute grace before sleep")
-        timer.releaseAuto()
-        #expect(!timer.autoHolds)
+        timer.report(.downloads, busy: true)
+        #expect(timer.autoHolds)
         timer.autoAwake = false
+        #expect(!timer.autoHolds, "turned off, the Mac may sleep at once")
     }
 
     @Test func remembersItsChoices() {
