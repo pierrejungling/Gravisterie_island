@@ -128,6 +128,11 @@ struct FeatureSnapshotTests {
         timer.keepAwake(for: nil)
         try render(timer.view, name: "keep-awake-on")
         timer.allowSleep()
+        timer.autoAwake = true
+        timer.report(.claude, busy: true)
+        try render(timer.view, name: "keep-awake-auto")
+        timer.autoAwake = false
+        timer.report(.claude, busy: false)
     }
 
     /// A month of made-up traffic, busiest in the evenings, then a download ramping up over the last

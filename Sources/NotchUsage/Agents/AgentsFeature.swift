@@ -140,6 +140,8 @@ public final class AgentsFeature: NotchFeature {
     @ObservationIgnored public var onActivity: ((Activity) -> Void)?
     /// Agents waiting for approval, for the closed notch; nil when none is.
     @ObservationIgnored public var onOngoing: ((Activity?) -> Void)?
+    /// Whether an agent is at work, shown in the notch or not: what keeps the Mac awake.
+    @ObservationIgnored public var onBusy: ((Bool) -> Void)?
 
     let hooks: AgentHooks
     private static let announceKey = "agents.announcesDone"
@@ -238,6 +240,7 @@ public final class AgentsFeature: NotchFeature {
             if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
             activation = nil
             showWaiting(nil)
+            onBusy?(false)
             return
         }
         if watcher == nil { watch() }
@@ -323,6 +326,7 @@ public final class AgentsFeature: NotchFeature {
     /// Shows what matters most right now, and comes back when a "Terminé" runs out.
     private func refreshPill(now: Date = .now) {
         unseen = unseen.filter { $0.value > now }
+        onBusy?(sessions.contains { $0.state == .working && now.timeIntervalSince($0.updated) < Self.workingGoesQuiet })
         showWaiting(
             Self.status(
                 in: sessions, unseen: Set(unseen.keys), showsWorking: showsWorking, now: now, started: started))

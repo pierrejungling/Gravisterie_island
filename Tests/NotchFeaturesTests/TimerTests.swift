@@ -122,3 +122,39 @@ struct TimerFeatureTests {
         #expect(formatTime(65.37, tenths: true) == "1:05.3")
     }
 }
+
+/// The Mac kept up while something works, the screen free to go dark.
+@MainActor
+struct AwakeWhileBusyTests {
+    private func timer() -> TimerFeature {
+        TimerFeature(workspace: NotificationCenter(), defaults: UserDefaults(suiteName: "awake-\(UUID())")!)
+    }
+
+    @Test func holdsTheMacWhileAWatchedSourceWorks() {
+        let timer = timer()
+        timer.autoSources = [.claude, .downloads]
+        timer.report(.claude, busy: true)
+        #expect(!timer.autoHolds, "off until turned on")
+        timer.autoAwake = true
+        #expect(timer.autoHolds && timer.autoReasons == [.claude])
+        timer.report(.downloads, busy: true)
+        #expect(timer.autoReasons == [.claude, .downloads])
+        timer.autoSources = [.downloads]
+        #expect(timer.autoReasons == [.downloads])
+        timer.report(.downloads, busy: false)
+        #expect(timer.autoReasons.isEmpty && timer.autoHolds, "a two-minute grace before sleep")
+        timer.releaseAuto()
+        #expect(!timer.autoHolds)
+        timer.autoAwake = false
+    }
+
+    @Test func remembersItsChoices() {
+        let defaults = UserDefaults(suiteName: "awake-\(UUID())")!
+        let timer = TimerFeature(workspace: NotificationCenter(), defaults: defaults)
+        #expect(!timer.autoAwake && !timer.screenFree && timer.autoSources == Set(AwakeSource.allCases))
+        timer.screenFree = true
+        timer.autoSources = [.claude]
+        let again = TimerFeature(workspace: NotificationCenter(), defaults: defaults)
+        #expect(again.screenFree && again.autoSources == [.claude] && !again.autoAwake)
+    }
+}

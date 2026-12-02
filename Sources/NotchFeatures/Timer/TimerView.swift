@@ -110,7 +110,7 @@ private struct TimerLayout: View {
             modeButton(title, .countdown, key: "1")
             modeButton(watch, .stopwatch, key: "2")
             modeButton("Alarme", .alarm, key: "3", lit: timer.alarms.contains { $0.enabled })
-            modeButton(awake, .keepAwake, key: "4", lit: timer.keepsAwake)
+            modeButton(awake, .keepAwake, key: "4", lit: timer.keepsAwake || timer.autoHolds)
         }
         .padding(2)
         .themePlatter(0.08, in: RoundedRectangle(cornerRadius: theme.controls?.radius ?? 9, style: .continuous))
@@ -660,8 +660,8 @@ private struct TimerLayout: View {
             } else {
                 ThemeSymbol("cup.and.saucer.fill")
                     .themeFont(.body, size: roomy ? 64 : large ? 30 : 22)
-                    .foregroundStyle(timer.keepsAwake ? ThemeStyle.themeAccent : .themeInk.opacity(0.35))
-                Text(timer.keepsAwake ? "Jusqu'à désactivation" : "Veille normale")
+                    .foregroundStyle(timer.keepsAwake || timer.autoHolds ? ThemeStyle.themeAccent : .themeInk.opacity(0.35))
+                Text(timer.keepsAwake ? "Jusqu'à désactivation" : timer.autoHolds ? awakeReason : "Veille normale")
                     .themeFont(.body, size: roomy ? 15 : 11)
                     .foregroundStyle(.themeInk.opacity(0.62))
             }
@@ -673,18 +673,97 @@ private struct TimerLayout: View {
 
     /// While it's on: turn it off, or half an hour more; while it's off, how long to stay awake. A
     /// shorter notch drops the explanation.
-    @ViewBuilder private var awakeColumn: some View {
-        if let until = timer.awakeUntil {
-            ViewThatFits(in: .vertical) {
-                awakeControls(until, explained: true)
-                awakeControls(until, explained: false)
+    private var awakeColumn: some View {
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: roomy ? 14 : 10) {
+                if let until = timer.awakeUntil {
+                    awakeControls(until, explained: roomy)
+                } else {
+                    awakePresets(explained: roomy)
+                }
+                switchRow("Laisser l'écran s'éteindre", isOn: Bindable(timer).screenFree,
+                          help: "Le Mac reste éveillé, mais l'écran s'éteint comme d'habitude")
+                Rectangle().fill(.themeInk.opacity(0.1)).frame(height: 1)
+                autoSection
             }
-        } else {
-            ViewThatFits(in: .vertical) {
-                awakePresets(explained: true)
-                awakePresets(explained: false)
+            .padding(.bottom, 8)
+        }
+        .scrollIndicators(.never)
+        .fadingEdges()
+    }
+
+    /// The Mac up while something works, the screen free to go dark: which sources count, and what
+    /// holds it now.
+    private var autoSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            switchRow("Éveillé tant qu'une activité tourne", isOn: Bindable(timer).autoAwake,
+                      help: "Le Mac ne se met pas en veille tant qu'une activité cochée travaille ; l'écran peut s'éteindre")
+            if timer.autoAwake {
+                FlowChips(spacing: 6) {
+                    ForEach(AwakeSource.allCases, id: \.self) { source in sourceChip(source) }
+                }
+                .transition(.opacity)
+                HStack(spacing: 6) {
+                    Circle().fill(timer.autoHolds ? AnyShapeStyle(ThemeStyle.themeAccent) : AnyShapeStyle(.themeInk.opacity(0.3)))
+                        .frame(width: 6, height: 6)
+                    Text(autoStatus)
+                        .themeFont(.body, size: roomy ? 13 : 11)
+                        .foregroundStyle(.themeInk.opacity(0.62))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .transition(.opacity)
             }
         }
+        .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.2), value: timer.autoAwake)
+    }
+
+    /// Under the cup: what keeps the Mac up, "Claude travaille".
+    private var awakeReason: String {
+        guard let first = timer.autoReasons.first else { return "Veille dans 2 min" }
+        let text = timer.autoReasons.map(\.reason).joined(separator: ", ")
+        return first == .downloads ? "Un téléchargement est en cours" + (timer.autoReasons.count > 1 ? "…" : "") : text
+    }
+
+    private var autoStatus: String {
+        let reasons = timer.autoReasons
+        if !reasons.isEmpty {
+            return "Mac éveillé : " + reasons.map(\.reason).joined(separator: ", ") + "."
+        }
+        return timer.autoHolds ? "Plus rien ne tourne : veille dans 2 min." : "Rien ne tourne : veille normale."
+    }
+
+    private func sourceChip(_ source: AwakeSource) -> some View {
+        let on = timer.autoSources.contains(source)
+        let busy = on && timer.busySources.contains(source)
+        return Button {
+            timer.autoSources.formSymmetricDifference([source])
+        } label: {
+            HStack(spacing: 5) {
+                ThemeSymbol(source.symbol).themeFont(.body, size: roomy ? 12 : 10, weight: .semibold)
+                Text(source.title)
+                if busy { Circle().fill(ThemeStyle.themeAccent).frame(width: 5, height: 5) }
+            }
+            .fixedSize()
+            .themeFont(.body, size: roomy ? 13 : 11, weight: .semibold)
+            .foregroundStyle(on ? AnyShapeStyle(.themeInk) : AnyShapeStyle(.themeInk.opacity(0.4)))
+            .padding(.horizontal, roomy ? 12 : 9)
+            .frame(height: roomy ? 32 : 24)
+            .themePlatter(on ? 0.14 : 0.05, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PlayerPressStyle(diameter: 0))
+        .help(on ? "Ne plus compter \(source.title)" : "Compter \(source.title)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func switchRow(_ title: String, isOn: Binding<Bool>, help: String) -> some View {
+        Toggle(isOn: isOn) {
+            Text(title).themeFont(.body, size: roomy ? 13.5 : 11.5, weight: .medium)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.mini)
+        .tint(ThemeStyle.themeAccent)
+        .help(help)
     }
 
     private func awakeControls(_ until: Date, explained: Bool) -> some View {
@@ -698,8 +777,8 @@ private struct TimerLayout: View {
             if explained {
                 explanation(
                     until == .distantFuture
-                        ? "Le Mac et l'écran restent allumés jusqu'à désactivation."
-                        : "Le Mac et l'écran restent allumés jusque-là.")
+                        ? (timer.screenFree ? "Le Mac reste éveillé jusqu'à désactivation, l'écran peut s'éteindre." : "Le Mac et l'écran restent allumés jusqu'à désactivation.")
+                        : (timer.screenFree ? "Le Mac reste éveillé jusque-là, l'écran peut s'éteindre." : "Le Mac et l'écran restent allumés jusque-là."))
             }
         }
     }
@@ -707,14 +786,14 @@ private struct TimerLayout: View {
     private func awakePresets(explained: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if explained {
-                explanation("Empêche le Mac et l'écran de se mettre en veille.")
+                explanation(timer.screenFree ? "Empêche le Mac de se mettre en veille ; l'écran s'éteint comme d'habitude." : "Empêche le Mac et l'écran de se mettre en veille.")
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                 ForEach(TimerFeature.awakePresets, id: \.self) { seconds in
-                    gridChip(Text(Self.length(seconds)), tall: true) { timer.keepAwake(for: seconds) }
+                    gridChip(Text(Self.length(seconds))) { timer.keepAwake(for: seconds) }
                         .accessibilityLabel("Keep awake for \(Self.spoken(seconds))")
                 }
-                gridChip(ThemeSymbol("infinity"), tall: true) { timer.keepAwake(for: nil) }
+                gridChip(ThemeSymbol("infinity")) { timer.keepAwake(for: nil) }
                     .help("Jusqu'à désactivation")
                     .accessibilityLabel("Rester éveillé jusqu'à désactivation")
             }
@@ -984,5 +1063,38 @@ private struct AdaptiveStack<Content: View>: View {
         } else {
             HStack(spacing: spacing) { content }
         }
+    }
+}
+
+/// Chips that wrap onto as many lines as they need.
+private struct FlowChips: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(width: proposal.width ?? .infinity, subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (index, point) in arrange(width: bounds.width, subviews).points.enumerated() {
+            subviews[index].place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
+        }
+    }
+
+    private func arrange(width: CGFloat, _ subviews: Subviews) -> (size: CGSize, points: [CGPoint]) {
+        var points: [CGPoint] = []
+        var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                x = 0
+                y += line + spacing
+                line = 0
+            }
+            points.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            line = max(line, size.height)
+            widest = max(widest, x - spacing)
+        }
+        return (CGSize(width: widest, height: y + line), points)
     }
 }

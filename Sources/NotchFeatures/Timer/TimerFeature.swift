@@ -75,6 +75,45 @@ public final class TimerFeature: NotchFeature {
     @ObservationIgnored public var onOngoing: ((Activity?) -> Void)?
     @ObservationIgnored private var alarm: Task<Void, Never>?
     @ObservationIgnored private var assertion: IOPMAssertionID = 0
+    /// Keeping awake lets the screen go dark: only the Mac stays up, for a job that runs alone.
+    public var screenFree: Bool {
+        didSet {
+            defaults.set(screenFree, forKey: Self.screenFreeKey)
+            // A keep awake already on takes the new kind at once.
+            guard oldValue != screenFree, assertion != 0, let until = awakeUntil else { return }
+            IOPMAssertionRelease(assertion)
+            assertion = 0
+            keepAwake(for: until == .distantFuture ? nil : until.timeIntervalSinceNow)
+        }
+    }
+    /// The Mac stays up, screen free to go dark, while one of `autoSources` is at work.
+    public var autoAwake: Bool {
+        didSet {
+            defaults.set(autoAwake, forKey: Self.autoKey)
+            updateAutoAwake()
+            onAutoChange?()
+        }
+    }
+    public var autoSources: Set<AwakeSource> {
+        didSet {
+            defaults.set(autoSources.map(\.rawValue).sorted(), forKey: Self.sourcesKey)
+            updateAutoAwake()
+            onAutoChange?()
+        }
+    }
+    /// What is at work now, among the sources watched or not.
+    public internal(set) var busySources: Set<AwakeSource> = []
+    /// Whether the automatic keep awake holds the Mac up now.
+    public internal(set) var autoHolds = false
+    /// The automatic mode or its sources changed: what it listens to must keep listening.
+    @ObservationIgnored public var onAutoChange: (() -> Void)?
+    @ObservationIgnored var autoAssertion: IOPMAssertionID = 0
+    @ObservationIgnored var autoRelease: Task<Void, Never>?
+    @ObservationIgnored var appWatch: Task<Void, Never>?
+    @ObservationIgnored var appProbe = AppWorkProbe()
+    static let screenFreeKey = "timer.awakeScreenFree"
+    static let autoKey = "timer.autoAwake"
+    static let sourcesKey = "timer.autoAwakeSources"
     @ObservationIgnored private var awakeEnd: Task<Void, Never>?
     @ObservationIgnored private var sleepObserver: NSObjectProtocol?
     /// Where the Mac says it's about to sleep.
@@ -99,12 +138,18 @@ public final class TimerFeature: NotchFeature {
         self.workspace = workspace
         self.defaults = defaults
         lastDuration = defaults.object(forKey: Self.durationKey) as? Double ?? 300
+        screenFree = defaults.bool(forKey: Self.screenFreeKey)
+        autoAwake = defaults.bool(forKey: Self.autoKey)
+        autoSources = defaults.stringArray(forKey: Self.sourcesKey).map {
+            Set($0.compactMap(AwakeSource.init(rawValue:)))
+        } ?? Set(AwakeSource.allCases)
         if let data = defaults.data(forKey: Self.alarmsKey),
             let saved = try? JSONDecoder().decode([AlarmEntry].self, from: data)
         {
             alarms = saved
         }
         scheduleAlarms()
+        updateAutoAwake()
     }
 
     public var view: some View { TimerView(timer: self) }
@@ -270,8 +315,9 @@ public final class TimerFeature: NotchFeature {
     public func keepAwake(for seconds: TimeInterval?, now: Date = .now) {
         if assertion == 0 {
             // Named so `pmset -g assertions` says who's keeping the Mac awake.
+            let kind = screenFree ? kIOPMAssertPreventUserIdleSystemSleep : kIOPMAssertPreventUserIdleDisplaySleep
             let status = IOPMAssertionCreateWithName(
-                kIOPMAssertPreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                kind as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
                 "Gravisterie Island: Keep Awake, in the Timer tab" as CFString, &assertion)
             guard status == kIOReturnSuccess else {
                 Log.features.error("Couldn't keep the Mac awake: \(status, privacy: .public)")

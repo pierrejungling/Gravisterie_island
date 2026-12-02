@@ -205,6 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         coordinator.onPresentationsChange = { [weak self] presentations in
             guard let self else { return }
             features.update(presentations: presentations, enabled: Set(preferences.tabs))
+            keepWatchingForAwake()
             #if !APP_STORE
                 transfer.notchChanged(presentations, shelfEnabled: preferences.isEnabled(.shelf))
             #endif
@@ -226,7 +227,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         printer.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         printer.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .printer) }
         downloads.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
-        downloads.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .downloads) }
+        downloads.onOngoing = { [weak coordinator, weak timer] in
+            coordinator?.setOngoing($0, for: .downloads)
+            timer?.report(.downloads, busy: $0 != nil)
+        }
         shelf.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         calendar.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         calendar.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .calendar) }
@@ -241,6 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         timer.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         timer.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .timer) }
+        timer.onAutoChange = { [weak self] in self?.keepWatchingForAwake() }
         network.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         network.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .network) }
         shortcuts.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
@@ -259,6 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             usage.openSettings = { [weak self] in self?.settings.show(.feature(.usage)) }
             agents.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
             agents.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .agents) }
+            agents.onBusy = { [weak timer] in timer?.report(.claude, busy: $0) }
             shelf.sendToAndroid = { [transfer] in transfer.send($0) }
             shelf.androidControl = AnyView(transfer.receiveControl)
             transfer.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
@@ -332,6 +338,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         coordinator.broadcast(.activity(message))
+    }
+
+    /// With the screen asleep the notch stops its tabs, but what keeps the Mac awake must still be
+    /// heard: Claude's sessions and the Downloads folder keep their cheap watch while they count.
+    private func keepWatchingForAwake() {
+        guard timer.autoAwake else { return }
+        var watched: [(any NotchFeature, AwakeSource)] = [(downloads, .downloads)]
+        #if !APP_STORE
+            watched.append((agents, .claude))
+        #endif
+        for (feature, source) in watched
+        where feature.phase == .stopped && preferences.isEnabled(feature.id) && timer.autoSources.contains(source) {
+            feature.phase = .background
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
