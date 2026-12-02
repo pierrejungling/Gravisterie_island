@@ -218,6 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             clipboard.wantsSearch = true
         }
         clipboard.onPicked = { [weak coordinator] in coordinator?.dismissAll() }
+        clipboard.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         media.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         media.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .media) }
         printer.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }

@@ -54,6 +54,29 @@ struct ClipboardTests {
         #expect(clipboard.items.map(\.kind) == [.text, .link] && clipboard.items.first?.source == "TextEdit")
     }
 
+    @Test func aCopyThatIsKeptIsSaidInTheIsland() throws {
+        let clipboard = try clipboard()
+        clipboard.phase = .background
+        clipboard.startRecording()
+        var said: [Activity] = []
+        clipboard.onActivity = { said.append($0) }
+        copy("Meet at six by the north door\nand bring the keys")
+        clipboard.check()
+        #expect(said.count == 1 && said[0].symbol == "doc.on.clipboard" && said[0].caption == "Copié")
+        #expect(said[0].title.hasPrefix("Meet at six") && said[0].title.hasSuffix("…") && !said[0].title.contains("keys"), "the first line, as much as fits")
+        copy("https://example.com/page")
+        clipboard.check()
+        #expect(said.last?.symbol == "link" && said.last?.title == "example.com")
+        copy("a secret", marked: "org.nspasteboard.ConcealedType")
+        clipboard.check()
+        #expect(said.count == 2, "what isn't kept isn't announced")
+        clipboard.announcesCopies = false
+        copy("quiet")
+        clipboard.check()
+        #expect(said.count == 2 && clipboard.items.first?.text == "quiet", "kept, but silently")
+        clipboard.stopRecording()
+    }
+
     @Test func privateCopiesAndPasswordManagersAreSkipped() throws {
         let clipboard = try clipboard()
         clipboard.phase = .background

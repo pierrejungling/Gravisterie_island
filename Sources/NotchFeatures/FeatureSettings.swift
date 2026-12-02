@@ -178,6 +178,11 @@ private struct ClipboardSettings: View {
                     Button("Ouvrir la confidentialité") { NSWorkspace.shared.open(.privacySettings("Privacy_Pasteboard")) }
                 }
             }
+            Toggle(isOn: Binding(get: { clipboard.announcesCopies }, set: { clipboard.announcesCopies = $0 })) {
+                Text("Annoncer chaque copie dans l'île")
+                Text("Un court message sous la caméra quand une copie rejoint l'historique.")
+            }
+            .disabled(!clipboard.isRecording)
             Picker(
                 selection: Binding(get: { clipboard.imageFileChoice }, set: { clipboard.imageFileChoice = $0 })
             ) {

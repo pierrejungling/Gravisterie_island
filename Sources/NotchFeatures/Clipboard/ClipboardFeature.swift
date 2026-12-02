@@ -66,6 +66,12 @@ public final class ClipboardFeature: NotchFeature {
     public var wantsSearch = false
     /// Called after the user picks an item, to close the notch.
     @ObservationIgnored public var onPicked: (() -> Void)?
+    /// Raised when something copied in another app lands in the history, so the island can say so.
+    @ObservationIgnored public var onActivity: ((Activity) -> Void)?
+    /// Per-feature setting: saying so in the island, for each copy that is kept. On unless turned off.
+    public var announcesCopies: Bool {
+        didSet { defaults.set(announcesCopies, forKey: Self.announceKey) }
+    }
 
     // ponytail: a half-second check, like other clipboard managers; slower misses quick copies.
     static let interval: DispatchTimeInterval = .milliseconds(500)
@@ -88,6 +94,7 @@ public final class ClipboardFeature: NotchFeature {
     ]
     private static let recordingKey = "clipboard.isRecording"
     private static let imageChoiceKey = "clipboard.imageFileChoice"
+    private static let announceKey = "clipboard.announcesCopies"
 
     @ObservationIgnored private let pasteboard: NSPasteboard
     @ObservationIgnored private let defaults: UserDefaults
@@ -123,6 +130,7 @@ public final class ClipboardFeature: NotchFeature {
         self.imagesURL = imagesURL
         self.frontmostApp = frontmostApp
         isRecording = defaults.bool(forKey: Self.recordingKey)
+        announcesCopies = defaults.object(forKey: Self.announceKey) as? Bool ?? true
         imageFileChoice =
             defaults.string(forKey: Self.imageChoiceKey).flatMap(ImageFileChoice.init) ?? .image
     }
@@ -344,6 +352,30 @@ public final class ClipboardFeature: NotchFeature {
         items.insert(item, at: 0)
         trim()
         save()
+        if announcesCopies { onActivity?(Self.activity(for: item)) }
+    }
+
+    /// What the island says about a copy: a symbol for its kind, and a few words of it.
+    static func activity(for item: ClipItem) -> Activity {
+        let symbol: String
+        var title: String
+        switch item.kind {
+        case .text:
+            symbol = "doc.on.clipboard"
+            title = item.text.split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? "Texte"
+        case .link:
+            symbol = "link"
+            title = URL(string: item.text)?.host() ?? item.text
+        case .image:
+            symbol = "photo"
+            title = "Image"
+        case .files:
+            symbol = "doc.on.doc"
+            let names = item.paths.map { URL(filePath: $0).lastPathComponent }
+            title = names.count > 1 ? "\(names.count) fichiers" : names.first ?? "Fichier"
+        }
+        if title.count > 26 { title = String(title.prefix(25)) + "…" }
+        return Activity(feature: .clipboard, symbol: symbol, title: title, duration: .seconds(2), caption: "Copié")
     }
 
     /// Files, then images, then text: a copied file also carries its name as text, and an image
