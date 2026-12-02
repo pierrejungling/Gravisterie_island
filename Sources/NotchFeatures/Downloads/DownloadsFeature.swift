@@ -182,6 +182,13 @@ public final class DownloadsFeature: NotchFeature {
             return nil
         }
         let name = url.deletingPathExtension().lastPathComponent
+        // Safari and Chrome note the share received on the file, for Finder's progress bar: the
+        // total follows from it.
+        func withTotal(_ received: Int64, _ total: Int64?) -> (String, Int64, Int64?) {
+            if let total { return (name, received, total) }
+            guard let fraction = fractionCompleted(url), fraction > 0.001, received > 0 else { return (name, received, nil) }
+            return (name, received, Int64((Double(received) / fraction).rounded()))
+        }
         if ext == "download" {
             let info = url.appending(path: "Info.plist")
             let plist = (try? Data(contentsOf: info)).flatMap {
@@ -193,10 +200,23 @@ public final class DownloadsFeature: NotchFeature {
                 .filter { $0.lastPathComponent != "Info.plist" }
                 .compactMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
                 .reduce(0, +)
-            return (name, received ?? Int64(inside ?? 0), total.flatMap { $0 > 0 ? $0 : nil })
+            return withTotal(received ?? Int64(inside ?? 0), total.flatMap { $0 > 0 ? $0 : nil })
         }
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 } ?? 0
-        return (name, Int64(size), nil)
+        return withTotal(Int64(size), nil)
+    }
+
+    /// The `com.apple.progress.fractionCompleted` attribute a browser keeps on a download, written
+    /// with the system's decimal separator ("0,257" in French).
+    nonisolated static func fractionCompleted(_ url: URL) -> Double? {
+        let name = "com.apple.progress.fractionCompleted"
+        var buffer = [UInt8](repeating: 0, count: 64)
+        let count = getxattr(url.path, name, &buffer, buffer.count, 0, 0)
+        guard count > 0 else { return nil }
+        let text = String(decoding: buffer.prefix(count), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
+            .replacingOccurrences(of: ",", with: ".")
+        return Double(text).map { min(max($0, 0), 1) }
     }
 
     // MARK: The live activity

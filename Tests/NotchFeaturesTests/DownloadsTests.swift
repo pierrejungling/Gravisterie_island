@@ -108,3 +108,19 @@ struct DownloadsTests {
         }
     }
 }
+
+@MainActor
+struct DownloadFractionTests {
+    /// Safari's package with no Info.plist inside, only the attribute Finder reads, as macOS 27 writes it.
+    @Test func theTotalFollowsFromTheShareTheBrowserNotes() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "fraction-\(UUID().uuidString)")
+        let package = root.appending(path: "Icons.zip.download")
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try Data(count: 1000).write(to: package.appending(path: "Icons.zip"))
+        let value = Array("0,25".utf8)
+        #expect(setxattr(package.path, "com.apple.progress.fractionCompleted", value, value.count, 0, 0) == 0)
+        #expect(DownloadsFeature.fractionCompleted(package) == 0.25)
+        let parsed = try #require(DownloadsFeature.partial(package))
+        #expect(parsed.received == 1000 && parsed.total == 4000)
+    }
+}

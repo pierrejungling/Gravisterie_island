@@ -4,8 +4,8 @@ import NotchCore
 import NotchTheme
 import SwiftUI
 
-/// A download in the closed pill: the file's name at one end; the share received and its blue ring
-/// at the other, the arrow in it turning to a check once done. Small on a notch: the ring alone, an arrow inside it.
+/// A download in the closed pill: the blue ring filling up and the share received at one end, the
+/// arrow in the ring turning to a check once done; the file's name at the other. Small on a notch: the ring alone, an arrow inside it.
 struct DownloadPill: View {
     let activity: Activity
 
@@ -42,21 +42,21 @@ struct DownloadPill: View {
 
     var body: some View {
         HStack(spacing: 7) {
-            if let caption = activity.caption {
-                Text(caption).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white.opacity(0.9))
-                    .truncationMode(.middle)
-            }
-            Spacer(minLength: 6)
+            ring
             Text(activity.title)
                 .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                 .foregroundStyle(DownloadRing.blue)
                 .contentTransition(.numericText())
-            ring
+            Spacer(minLength: 6)
+            if let caption = activity.caption {
+                Text(caption).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white.opacity(0.9))
+                    .truncationMode(.middle)
+            }
         }
         .monospacedDigit()
         .lineLimit(1)
-        .padding(.leading, 12)
-        .padding(.trailing, 5)
+        .padding(.leading, 5)
+        .padding(.trailing, 12)
         .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0), value: activity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
