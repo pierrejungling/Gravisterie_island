@@ -72,8 +72,7 @@ public final class ClipboardFeature: NotchFeature {
     public var soundsCopies: Bool {
         didSet { defaults.set(soundsCopies, forKey: Self.soundKey) }
     }
-    /// Which sound: by default the alert sound chosen in System Settings, as a copy confirmed by a
-    /// clipboard manager's notification sounds.
+    /// Which sound: by default the knock that Maccy makes when it copies an item.
     public var copySoundChoice: CopySound {
         didSet { defaults.set(copySoundChoice.rawValue, forKey: Self.soundChoiceKey) }
     }
@@ -143,7 +142,7 @@ public final class ClipboardFeature: NotchFeature {
         isRecording = defaults.bool(forKey: Self.recordingKey)
         announcesCopies = defaults.object(forKey: Self.announceKey) as? Bool ?? true
         soundsCopies = defaults.object(forKey: Self.soundKey) as? Bool ?? true
-        copySoundChoice = defaults.string(forKey: Self.soundChoiceKey).flatMap(CopySound.init(rawValue:)) ?? .alert
+        copySoundChoice = defaults.string(forKey: Self.soundChoiceKey).flatMap(CopySound.init(rawValue:)) ?? .knock
         imageFileChoice =
             defaults.string(forKey: Self.imageChoiceKey).flatMap(ImageFileChoice.init) ?? .image
     }
@@ -459,13 +458,14 @@ public final class ClipboardFeature: NotchFeature {
 
 /// The sound a kept copy makes.
 public enum CopySound: String, CaseIterable, Identifiable, Sendable {
-    /// The alert sound set in System Settings.
-    case alert, tink, pop, glass
+    /// Maccy's knock, then the alert sound set in System Settings, then three of macOS's own.
+    case knock, alert, tink, pop, glass
 
     public var id: Self { self }
 
     public var title: String {
         switch self {
+        case .knock: "Knock (comme Maccy)"
         case .alert: "Son d'alerte du système"
         case .tink: "Tink"
         case .pop: "Pop"
@@ -475,6 +475,15 @@ public enum CopySound: String, CaseIterable, Identifiable, Sendable {
 
     @MainActor func play() {
         switch self {
+        case .knock:
+            // Bundled with the app; where it isn't (a test run), the system's alert says it instead.
+            if let url = Bundle.main.url(forResource: "Knock", withExtension: "caf"),
+                let sound = NSSound(contentsOf: url, byReference: true)
+            {
+                sound.play()
+            } else {
+                NSSound.beep()
+            }
         case .alert: NSSound.beep()
         case .tink: NSSound(named: "Tink")?.play()
         case .pop: NSSound(named: "Pop")?.play()

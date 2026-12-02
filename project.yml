@@ -56,7 +56,10 @@ targets:
     platform: macOS
     sources:
       - path: App
-        excludes: ["Info.plist", "AppStore/**"]
+        excludes: ["Info.plist", "AppStore/**", "Sounds/**"]
+      # The copy sound (THIRD_PARTY_NOTICES.md).
+      - path: App/Sounds/Knock.caf
+        buildPhase: resources
       # Now-playing helper script, run by /usr/bin/perl (see THIRD_PARTY_NOTICES.md).
       - path: ThirdParty/mediaremote-adapter/bin/mediaremote-adapter.pl
         buildPhase: resources

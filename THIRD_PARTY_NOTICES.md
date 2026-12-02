@@ -652,3 +652,33 @@ Copyright (c) YEAR Holder
 -->
 
 - **Syne** (added in this personal build), https://github.com/google/fonts `ofl/syne`: `Syne[wght].ttf`, OFL-1.1, license in `Sources/NotchTheme/Fonts/Syne/OFL.txt`.
+
+## Maccy's copy sound, Knock.caf (MIT)
+
+https://github.com/p0deje/Maccy, `Maccy/Sounds/Knock.caf`, bundled in
+`App/Sounds/Knock.caf`. It is the sound Maccy plays when it copies an item, and one of the choices
+for the sound of a kept copy. Maccy states no source for the sound itself.
+
+```text
+MIT License
+
+Copyright (c) 2025 Alex Rodionov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

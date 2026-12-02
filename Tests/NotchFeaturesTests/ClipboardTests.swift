@@ -91,7 +91,7 @@ struct ClipboardTests {
         defer { ClipboardFeature.copySound = before }
         copy("one")
         clipboard.check()
-        #expect(ticks == 1 && heard == [.alert], "the system's alert sound, unless another is chosen")
+        #expect(ticks == 1 && heard == [.knock], "Maccy's knock, unless another is chosen")
         copy("secret", marked: "org.nspasteboard.ConcealedType")
         clipboard.check()
         #expect(ticks == 1, "what isn't kept makes no sound")

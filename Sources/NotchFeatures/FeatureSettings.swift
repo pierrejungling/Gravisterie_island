@@ -197,7 +197,7 @@ private struct ClipboardSettings: View {
                 ForEach(CopySound.allCases) { Text($0.title).tag($0) }
             } label: {
                 Text("Son de la copie")
-                Text("Par défaut, le son d'alerte choisi dans Réglages Système › Son.")
+                Text("Par défaut, le « knock » de Maccy.")
             }
             .disabled(!clipboard.isRecording || !clipboard.soundsCopies)
             Picker(
