@@ -19,8 +19,8 @@ public enum CameraAccess: Equatable, Sendable {
     }
 }
 
-/// A mirror from the front camera: round, inside a ring light you can dim and warm, with guides to
-/// frame your face; or full across the tab. The camera runs only while this tab is on screen and
+/// A mirror from the camera, across the tab, with guides to frame your face and a light on the
+/// screen's edge. The camera runs only while this tab is on screen and
 /// access is granted, and stops the moment the notch closes or switches tabs; nothing is recorded.
 /// The camera is asked for only when the user taps Continue. Every setting is remembered.
 @MainActor
@@ -36,10 +36,6 @@ public final class MirrorFeature: NotchFeature {
     /// No camera could be opened, for example on a Mac mini with none attached.
     public private(set) var cameraMissing = false
 
-    /// The ring light's brightness, 0...1 in 5% steps (`setBrightness`).
-    public private(set) var brightness: Double {
-        didSet { defaults.set(brightness, forKey: Key.brightness) }
-    }
     public var warmth: Warmth {
         didSet { defaults.set(warmth.rawValue, forKey: Key.warmth) }
     }
@@ -51,11 +47,7 @@ public final class MirrorFeature: NotchFeature {
     public var mirrored: Bool {
         didSet { defaults.set(mirrored, forKey: Key.mirrored) }
     }
-    /// The camera across the whole tab, instead of round inside the ring.
-    public var showsFull: Bool {
-        didSet { defaults.set(showsFull, forKey: Key.showsFull) }
-    }
-    /// The full view's rim glows in the ring's light.
+    /// The frame's edge glows, to light a face in a dark room.
     public var fillLight: Bool {
         didSet { defaults.set(fillLight, forKey: Key.fillLight) }
     }
@@ -66,7 +58,25 @@ public final class MirrorFeature: NotchFeature {
 
     public static let zooms: [Double] = [1, 1.5, 2]
 
-    /// The ring light's color: the screen's white, cooled or warmed.
+    /// A camera the mirror can show.
+    public struct Camera: Identifiable, Equatable, Sendable {
+        public var id: String
+        public var name: String
+    }
+
+    /// The cameras there are now, refreshed whenever the tab opens or one comes or goes.
+    public private(set) var cameras: [Camera] = []
+    /// The camera chosen; nil for the system's default.
+    public var cameraID: String? {
+        didSet {
+            defaults.set(cameraID, forKey: Key.camera)
+            if cameraID != oldValue { restart() }
+        }
+    }
+    /// The name of the camera showing now.
+    public private(set) var cameraName: String?
+
+    /// The edge light's color: the screen's white, cooled or warmed.
     public enum Warmth: String, CaseIterable, Sendable {
         case cool, neutral, warm
 
@@ -82,15 +92,15 @@ public final class MirrorFeature: NotchFeature {
         }
     }
 
-    /// A line over the round mirror, to center your face and level your eyes.
+    /// A line over the mirror, to center your face and level your eyes.
     public enum Guide: String, CaseIterable, Sendable {
         case center, eyes, thirds
 
         public var title: String {
             switch self {
-            case .center: "Center line"
-            case .eyes: "Eye line"
-            case .thirds: "Thirds"
+            case .center: "Ligne du centre"
+            case .eyes: "Ligne des yeux"
+            case .thirds: "Tiers"
             }
         }
 
@@ -106,61 +116,45 @@ public final class MirrorFeature: NotchFeature {
 
     @ObservationIgnored let camera = CameraSession()
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     private enum Key {
-        static let brightness = "mirror.brightness"
         static let warmth = "mirror.warmth"
         static let guides = "mirror.guides"
         static let mirrored = "mirror.mirrored"
-        static let showsFull = "mirror.showsFull"
         static let fillLight = "mirror.fillLight"
         static let zoom = "mirror.zoom"
+        static let camera = "mirror.camera"
     }
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        brightness = Self.stepped(defaults.object(forKey: Key.brightness) as? Double ?? 0.7)
         warmth = defaults.string(forKey: Key.warmth).flatMap(Warmth.init(rawValue:)) ?? .warm
         let guides = defaults.stringArray(forKey: Key.guides)?.compactMap(Guide.init(rawValue:))
         self.guides = guides.map(Set.init) ?? [.center, .eyes]
         mirrored = defaults.object(forKey: Key.mirrored) as? Bool ?? true
-        showsFull = defaults.bool(forKey: Key.showsFull)
         fillLight = defaults.bool(forKey: Key.fillLight)
         let zoom = defaults.double(forKey: Key.zoom)
         self.zoom = Self.zooms.contains(zoom) ? zoom : 1
+        cameraID = defaults.string(forKey: Key.camera)
+        // A camera interrupted (another app took it), lost on an error, plugged in or out: the mirror
+        // starts again if it should be showing.
+        let names: [Notification.Name] = [
+            AVCaptureSession.interruptionEndedNotification, AVCaptureSession.runtimeErrorNotification,
+            AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification,
+        ]
+        for name in names {
+            observers.append(
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.restart() }
+                })
+        }
     }
 
     public var view: some View { MirrorView(mirror: self) }
 
-    /// The brightness at the nearest 5% step to `value`, held between off and full.
-    public func setBrightness(_ value: Double) {
-        brightness = Self.stepped(value)
-    }
-
-    /// `steps` of 5% brighter, or dimmer when negative, as the arrow keys and VoiceOver change it.
-    public func nudgeBrightness(by steps: Int) {
-        setBrightness(brightness + Double(steps) / 20)
-    }
-
     public func toggle(_ guide: Guide) {
         guides.formSymmetricDifference([guide])
-    }
-
-    /// `value` at the nearest 5% step, between 0 and 1. Counted in twentieths, so 70% is exactly 0.7.
-    nonisolated static func stepped(_ value: Double) -> Double {
-        guard value.isFinite else { return 0 }
-        return min(max((value * 20).rounded(), 0), 20) / 20
-    }
-
-    /// The brightness a drag around the ring sets, `fraction` of the way round from the top going
-    /// clockwise. `previous` is the brightness mid-drag (nil where the drag starts): crossing the top
-    /// then holds at full or off instead of jumping to the other end.
-    nonisolated static func ringBrightness(at fraction: Double, previous: Double?) -> Double {
-        let level = stepped(fraction)
-        guard let previous else { return level }
-        if previous >= 0.75, level < 0.25 { return 1 }
-        if previous <= 0.25, level > 0.75 { return 0 }
-        return level
     }
 
     /// The camera runs only while its picture can be seen.
@@ -176,60 +170,100 @@ public final class MirrorFeature: NotchFeature {
 
     private func update() {
         access = CameraAccess()
+        cameras = CameraSession.available().map { Camera(id: $0.uniqueID, name: $0.localizedName) }
         let run = Self.runsCamera(phase: phase, access: access)
-        camera.run(run) { [weak self] running, missing in
+        camera.run(run, preferred: cameraID) { [weak self] running, missing, name in
             Task { @MainActor in
                 guard let self else { return }
                 self.isRunning = running
                 self.cameraMissing = missing
+                self.cameraName = name
                 Log.features.info("Mirror camera \(running ? "running" : "stopped", privacy: .public)")
             }
         }
     }
+
+    /// Stops the camera and starts it afresh, if the mirror is showing: for a camera that froze, came
+    /// back, or was changed.
+    public func restart() {
+        guard Self.runsCamera(phase: phase, access: CameraAccess()) else { return update() }
+        camera.stop { [weak self] in Task { @MainActor in self?.update() } }
+    }
 }
 
 /// The capture session, confined to its own queue because starting and stopping it blocks for a
-/// moment. The camera is chosen again at each start, since a lid closes and webcams come and go.
+/// moment. The camera is chosen again at each start, since a lid closes and webcams come and go, and a
+/// start that doesn't take is tried again, since a camera another app just let go can be slow to free.
 final class CameraSession: @unchecked Sendable {
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "cafe.opennotch.mirror", qos: .userInitiated)
 
-    /// Starts or stops the camera, then reports whether it runs and whether no camera was found.
-    func run(_ running: Bool, completion: @escaping @Sendable (_ running: Bool, _ missing: Bool) -> Void) {
+    /// The cameras that can film now. A closed MacBook's camera is still listed, but suspended.
+    static func available() -> [AVCaptureDevice] {
+        AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera], mediaType: .video,
+            position: .unspecified
+        ).devices.filter { !$0.isSuspended && $0.isConnected }
+    }
+
+    /// Starts or stops the camera, then reports whether it runs, whether no camera was found, and the
+    /// name of the one showing.
+    func run(
+        _ running: Bool, preferred: String?,
+        completion: @escaping @Sendable (_ running: Bool, _ missing: Bool, _ name: String?) -> Void
+    ) {
         queue.async { [self] in
             var missing = false
             if running {
-                if !session.isRunning {
-                    missing = !configure()
-                    if !missing { session.startRunning() }
+                missing = !configure(preferred: preferred)
+                if !missing {
+                    for attempt in 0..<4 where !session.isRunning {
+                        if attempt > 0 { Thread.sleep(forTimeInterval: 0.4) }
+                        session.startRunning()
+                    }
                 }
             } else if session.isRunning {
                 session.stopRunning()
             }
-            completion(session.isRunning, missing)
+            let name = (session.inputs.first as? AVCaptureDeviceInput)?.device.localizedName
+            completion(session.isRunning, missing, name)
         }
     }
 
-    /// The system's default camera when it can film, else the built-in one, else any that can. A
-    /// closed MacBook's camera is still listed, but suspended: it gives no picture.
-    private func configure() -> Bool {
-        let discovery = AVCaptureDevice.DiscoverySession(
-            deviceTypes: [.builtInWideAngleCamera, .external], mediaType: .video, position: .unspecified)
-        let usable = discovery.devices.filter { !$0.isSuspended }
-        let preferred = AVCaptureDevice.default(for: .video)
+    /// Stops the camera and lets its input go, so the next start opens it afresh.
+    func stop(then done: @escaping @Sendable () -> Void) {
+        queue.async { [self] in
+            if session.isRunning { session.stopRunning() }
+            session.beginConfiguration()
+            session.inputs.forEach(session.removeInput)
+            session.commitConfiguration()
+            done()
+        }
+    }
+
+    /// The chosen camera when it can film, else the system's default, else the built-in one, else any.
+    /// An input whose camera went away is replaced.
+    private func configure(preferred: String?) -> Bool {
+        let usable = Self.available()
+        let systemDefault = AVCaptureDevice.default(for: .video)
         guard
-            let device = usable.first(where: { $0.uniqueID == preferred?.uniqueID })
+            let device = usable.first(where: { $0.uniqueID == preferred })
+                ?? usable.first(where: { $0.uniqueID == systemDefault?.uniqueID })
                 ?? usable.first(where: { $0.deviceType == .builtInWideAngleCamera })
                 ?? usable.first
         else { return false }
-        if (session.inputs.first as? AVCaptureDeviceInput)?.device.uniqueID == device.uniqueID { return true }
+        if let current = (session.inputs.first as? AVCaptureDeviceInput)?.device,
+            current.uniqueID == device.uniqueID, current.isConnected, !current.isSuspended
+        {
+            return true
+        }
         guard let input = try? AVCaptureDeviceInput(device: device) else { return false }
         session.beginConfiguration()
         session.inputs.forEach(session.removeInput)
-        // The mirror is a few hundred points wide: a VGA feed is plenty and keeps the camera cheap.
+        // The mirror is a few hundred points wide: 720p is plenty and keeps the camera cheap.
         session.sessionPreset = .medium
         if session.canAddInput(input) { session.addInput(input) }
-        if session.canSetSessionPreset(.vga640x480) { session.sessionPreset = .vga640x480 }
+        if session.canSetSessionPreset(.hd1280x720) { session.sessionPreset = .hd1280x720 }
         session.commitConfiguration()
         Log.features.info("Mirror camera: \(device.localizedName, privacy: .public)")
         return !session.inputs.isEmpty
