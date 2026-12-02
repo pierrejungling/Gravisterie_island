@@ -40,7 +40,7 @@ struct DownloadsTests {
         #expect(single.caption == "Blender-4.5.dmg" && single.detail?.contains("/s") == true)
         let unknown = DownloadsFeature.Download(path: "/b", name: "b", received: 2_000_000, total: nil)
         let both = try #require(DownloadsFeature.activity(for: [one, unknown]))
-        #expect(both.caption == "2 fichiers" && both.level == 0, "an unknown size leaves the share unknown")
+        #expect(both.caption == "2 fichiers" && both.level == 0 && both.title == "0 %", "an unknown size leaves the share unknown")
         #expect(DownloadsFeature.shortened("Un-très-long-nom-de-fichier-v2.3.1.dmg").count == 22)
     }
 

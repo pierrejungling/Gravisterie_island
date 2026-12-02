@@ -91,8 +91,8 @@ private struct ArrivingRow: View {
                     Text(download.name).themeFont(.body, size: 12.5, weight: .semibold).lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 4)
-                    if let fraction = download.fraction {
-                        Text("\(Int((fraction * 100).rounded(.down))) %")
+                    do {
+                        Text("\(Int(((download.fraction ?? 0) * 100).rounded(.down))) %")
                             .themeFont(.mono, size: 11)
                             .foregroundStyle(DownloadRing.blue)
                             .contentTransition(.numericText())
@@ -103,6 +103,7 @@ private struct ArrivingRow: View {
                         .overlay(alignment: .leading) {
                             Capsule().fill(DownloadRing.blue)
                                 .frame(width: proxy.size.width * (download.fraction ?? 0))
+                                .animation(.linear(duration: 0.5), value: download.fraction)
                         }
                 }
                 .frame(height: 3)

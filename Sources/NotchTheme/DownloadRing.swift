@@ -32,7 +32,8 @@ public struct DownloadRing: View {
                 .contentTransition(.symbolEffect(.replace))
         }
         .frame(width: side, height: side)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: level)
+        // Read every half second: a steady half-second glide joins one reading to the next.
+        .animation(reduceMotion ? nil : .linear(duration: 0.5), value: level)
         .animation(reduceMotion ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.25), value: done)
         .accessibilityHidden(true)
     }

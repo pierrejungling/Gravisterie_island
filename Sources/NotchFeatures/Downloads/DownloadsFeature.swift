@@ -55,6 +55,9 @@ public final class DownloadsFeature: NotchFeature {
     @ObservationIgnored private var ticking: Task<Void, Never>?
     @ObservationIgnored private var known: Set<String> = []
     @ObservationIgnored private var samples: [String: [(Date, Int64)]] = [:]
+    /// The total each download's noted share gave, kept until the share changes: the browser
+    /// rewrites it only now and then, while the file grows all the time.
+    @ObservationIgnored private var estimates: [String: (fraction: Double, total: Int64)] = [:]
     @ObservationIgnored private var published = PublishedProgress()
     @ObservationIgnored private var subscription: Any?
     @ObservationIgnored private var shown: Activity?
@@ -128,6 +131,12 @@ public final class DownloadsFeature: NotchFeature {
         for url in urls {
             if let partial = Self.partial(url) {
                 var download = Download(path: url.path, name: partial.name, received: partial.received, total: partial.total)
+                if let fraction = Self.fractionCompleted(url), fraction > 0.001, partial.received > 0 {
+                    if estimates[url.path]?.fraction != fraction {
+                        estimates[url.path] = (fraction, Int64((Double(partial.received) / fraction).rounded()))
+                    }
+                    download.total = max(estimates[url.path]!.total, partial.received)
+                }
                 if let progress = published.progress(near: url) {
                     if progress.total > 0 { download.total = progress.total }
                     download.received = max(download.received, progress.completed)
@@ -168,6 +177,7 @@ public final class DownloadsFeature: NotchFeature {
         }
         known = names
         samples = samples.filter { path, _ in active.contains { $0.path == path } }
+        estimates = estimates.filter { path, _ in active.contains { $0.path == path } }
         downloads = active.sorted { $0.name < $1.name }
         recent = Array(items.sorted { $0.added > $1.added }.prefix(30))
         publish()
@@ -229,7 +239,8 @@ public final class DownloadsFeature: NotchFeature {
         let known = totals.count == downloads.count ? totals.reduce(0, +) : nil
         let fraction = known.map { $0 > 0 ? min(Double(received) / Double($0), 1) : 0 }
         let rate = downloads.reduce(0) { $0 + $1.rate }
-        let title = fraction.map { "\(Int(($0 * 100).rounded(.down))) %" } ?? bytes(received)
+        // Until the size is known, 0 %: the island shows a share, never a weight.
+        let title = "\(Int(((fraction ?? 0) * 100).rounded(.down))) %"
         var detail: String?
         if rate > 1024 {
             detail = "\(bytes(Int64(rate)))/s"
