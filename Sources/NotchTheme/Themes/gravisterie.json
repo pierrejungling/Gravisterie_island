@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "gravisterie",
-  "name": "Gravisterie",
+  "name": "Gravisterie auto",
   "order": 5,
   "appearance": "dark",
   "surface": {

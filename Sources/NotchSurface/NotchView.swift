@@ -59,12 +59,12 @@ struct NotchView: View {
     @Namespace private var selection
     @State private var daylight = Self.currentDaylight()
 
-    /// Night, always, unless `gravisterie.mode` says "jour", or "auto" for the sun's answer.
+    /// The sun's answer, unless `gravisterie.mode` forces "jour" or "nuit". Only the auto theme asks.
     private static func currentDaylight() -> Bool {
         switch UserDefaults.standard.string(forKey: "gravisterie.mode") {
         case "jour": true
-        case "auto": DayNight.isDay()
-        default: false
+        case "nuit": false
+        default: DayNight.isDay()
         }
     }
 
@@ -74,7 +74,8 @@ struct NotchView: View {
     /// The chosen theme, with the accent picked for it, which everything inside the notch reads from
     /// the environment.
     private var theme: Theme {
-        // "gravisterie" is the night theme, whatever the hour, unless the mode says jour or auto.
+        // "gravisterie" is the auto theme, which follows the sun, like La Gravisterie's app; jour and nuit are
+        // themes of their own, for choosing the one look all day.
         let id = preferences.themeID == "gravisterie" && daylight ? "gravisterie-jour" : preferences.themeID
         return Themes.theme(id).withAccent(preferences.themeAccents[id]).withGlow(preferences.themeGlows[id])
     }
