@@ -174,15 +174,28 @@ final class TemperatureReader: @unchecked Sendable {
         floatValue = number
     }
 
-    /// Each sensor's name and its temperature in degrees, several of one name averaged.
-    func read() -> [String: Double] {
-        guard let list = copyServices(client)?.takeRetainedValue() as? [AnyObject] else { return [:] }
-        var sums: [String: (total: Double, count: Int)] = [:]
-        for service in list {
+    /// The sensors worth reading: the chip's dies, the storage, the battery. Found once, since asking the
+    /// hub about all of its sensors, whatever they say, is what makes a reading slow.
+    private lazy var wanted: [(service: AnyObject, name: String)] = {
+        guard let list = copyServices(client)?.takeRetainedValue() as? [AnyObject] else { return [] }
+        // One of each name: the hub lists a sensor several times, with the same value.
+        var seen = Set<String>()
+        return list.compactMap { service in
             let pointer = Unmanaged.passUnretained(service).toOpaque()
             guard let name = copyProperty(pointer, "Product" as CFString)?.takeRetainedValue() as? String,
-                let event = copyEvent(pointer, 15, 0, 0)
-            else { continue }
+                name.hasPrefix("PMU tdie") || name.contains("NAND") || name == "gas gauge battery",
+                seen.insert(name).inserted
+            else { return nil }
+            return (service, name)
+        }
+    }()
+
+    /// Each wanted sensor's name and its temperature in degrees, several of one name averaged.
+    func read() -> [String: Double] {
+        var sums: [String: (total: Double, count: Int)] = [:]
+        for (service, name) in wanted {
+            let pointer = Unmanaged.passUnretained(service).toOpaque()
+            guard let event = copyEvent(pointer, 15, 0, 0) else { continue }
             let degrees = floatValue(event, 15 << 16)
             // A sensor with nothing to say reads far below zero.
             guard degrees > 0, degrees < 150 else { continue }
