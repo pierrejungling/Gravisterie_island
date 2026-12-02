@@ -60,6 +60,15 @@ struct LookOverridesTests {
         #expect(try #require(read("page/page.html")).contains("window.GV_FORCE=null;/*GVFORCE*/"))
     }
 
+    @Test func aHeldChoiceIsKeptWithWhatTheSunSaidAndWhenItEndsForLilt() throws {
+        let look = try made(now: { noon })
+        look.choose(.nuit, for: .animated)
+        let parts = try #require(defaults.string(forKey: "look.animated")).split(separator: ":")
+        #expect(parts.count == 3 && parts[0] == "nuit" && parts[1] == "jour")
+        let end = try #require(Double(parts[2]))
+        #expect(end > noon.timeIntervalSince1970 && end < noon.timeIntervalSince1970 + 6 * 3600, "the coming sunset")
+    }
+
     @Test func theScreenSaverAndThePageAreHeldApartFromEachOther() throws {
         let look = try made(now: { noon })
         look.choose(.nuit, for: .saver)

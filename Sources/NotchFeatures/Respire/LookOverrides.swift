@@ -153,7 +153,9 @@ public final class LookOverrides {
         if mode == .auto {
             defaults.removeObject(forKey: Self.key(target))
         } else {
-            defaults.set("\(mode.rawValue):\(isDay(now()) ? "jour" : "nuit")", forKey: Self.key(target))
+            // The choice, what the sun said when it was made, and when it ends: Lilt reads the same text.
+            let ends = Int(DayNight.next(after: now()).time.timeIntervalSince1970)
+            defaults.set("\(mode.rawValue):\(isDay(now()) ? "jour" : "nuit"):\(ends)", forKey: Self.key(target))
         }
         write(mode, for: target)
     }
@@ -171,7 +173,7 @@ public final class LookOverrides {
     private func stored(_ target: Target) -> (mode: LookMode, base: String)? {
         guard let text = defaults.string(forKey: Self.key(target)) else { return nil }
         let parts = text.split(separator: ":").map(String.init)
-        guard parts.count == 2, let mode = LookMode(rawValue: parts[0]), mode != .auto else { return nil }
+        guard parts.count >= 2, let mode = LookMode(rawValue: parts[0]), mode != .auto else { return nil }
         return (mode, parts[1])
     }
 
