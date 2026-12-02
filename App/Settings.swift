@@ -574,7 +574,23 @@ private struct ThemePreview: View {
     }
 
     @ViewBuilder private func surface(_ notch: some Shape) -> some View {
-        if theme.surface.kind == .glass {
+        if theme.surface.kind == .glass, let pattern = theme.surface.pattern {
+            // La Gravisterie's glass: its own color, veiled thin, with contour lines in its pattern's color.
+            notch.fill(theme.surface.color.color.opacity(0.72))
+                .overlay {
+                    Canvas { context, size in
+                        for ring in 1...4 {
+                            let inset = CGFloat(ring) * 9
+                            let rect = CGRect(x: -inset * 0.4, y: -inset * 0.2, width: size.width + inset * 0.8, height: size.height * 1.3 + inset)
+                                .insetBy(dx: inset, dy: inset * 0.7)
+                            context.stroke(
+                                Path(ellipseIn: rect), with: .color(pattern.color.color.opacity(0.28)), lineWidth: 0.7)
+                        }
+                    }
+                    .clipShape(notch)
+                }
+                .overlay(notch.stroke(theme.color(.ink).opacity(0.28), lineWidth: 0.75))
+        } else if theme.surface.kind == .glass {
             notch.fill(.white.opacity(0.28)).overlay(notch.stroke(.white.opacity(0.7), lineWidth: 0.75))
         } else {
             notch.fill(theme.surface.color.color)
