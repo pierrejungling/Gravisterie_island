@@ -260,6 +260,7 @@ struct FeatureSnapshotTests {
 
     @Test func respirePrinterAndMirrorTabs() throws {
         try render(RespireFeature().view, name: "respire")
+        try render(RespireFeature().view, name: "respire-tall", size: CGSize(width: 696, height: 620), settles: true)
         let defaults = UserDefaults(suiteName: "audit-\(UUID().uuidString)")!
         try render(MirrorFeature(defaults: defaults).view, name: "mirror")
         let printer = PrinterFeature(sessions: BambuSessionStore(load: { nil }, save: { _ in }), defaults: defaults)
