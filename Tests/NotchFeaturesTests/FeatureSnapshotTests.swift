@@ -313,10 +313,9 @@ struct FeatureSnapshotTests {
             AppLoad(id: "d", name: "WindowServer", path: nil, cpu: 12, gpu: 22, memory: 900_000_000),
             AppLoad(id: "e", name: "Xcode", path: "/Applications/Safari.app", cpu: 4, gpu: 0.1, memory: 1_700_000_000),
         ])
-        try render(SensorsView(sensors: sensors, apps: true), name: "sensors-hardware", size: CGSize(width: 640, height: 300), settles: true)
-        try render(SensorsView(sensors: sensors, apps: true, opened: ["CPU", "GPU", "RAM"]), name: "sensors-hardware-all", size: CGSize(width: 640, height: 400), settles: true)
-        try render(SensorsView(sensors: sensors, apps: true, opened: []), name: "sensors-hardware-closed", size: CGSize(width: 640, height: 300), settles: true)
-        try render(SensorsView(sensors: sensors, apps: true), name: "sensors-hardware-narrow", settles: true)
+        try render(SensorsView(sensors: sensors, opened: ["CPU"]), name: "sensors-hardware", size: CGSize(width: 640, height: 300), settles: true)
+        try render(SensorsView(sensors: sensors, opened: ["CPU", "GPU", "RAM"]), name: "sensors-hardware-all", size: CGSize(width: 696, height: 400), settles: true)
+        try render(SensorsView(sensors: sensors), name: "sensors-closed", size: CGSize(width: 696, height: 400), settles: true)
         try render(SensorsView(sensors: sensors, hovering: 14), name: "sensors-core-hover", size: CGSize(width: 640, height: 300), settles: true)
         sensors.helper = .missing
         try render(sensors.view, name: "sensors-nohelper", size: CGSize(width: 640, height: 240), settles: true)

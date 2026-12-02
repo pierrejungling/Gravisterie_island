@@ -11,20 +11,17 @@ struct SensorsView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var guide: Bool
-    @State private var apps: Bool
     @State private var hoveredCore: Int?
 
-    /// Which rows of the hardware page start open, for snapshots.
+    /// Which rows of the hardware section start open: none, unless a snapshot says so.
     private let opened: Set<String>
 
     init(
-        sensors: SensorsFeature, guide: Bool = false, apps: Bool = false, hovering: Int? = nil,
-        opened: Set<String> = ["CPU"]
+        sensors: SensorsFeature, guide: Bool = false, hovering: Int? = nil, opened: Set<String> = []
     ) {
         self.opened = opened
         self.sensors = sensors
         _guide = State(initialValue: guide)
-        _apps = State(initialValue: apps)
         _hoveredCore = State(initialValue: hovering)
     }
 
@@ -32,49 +29,58 @@ struct SensorsView: View {
         Group {
             if guide {
                 SensorGuide(sensors: sensors) { guide = false }.transition(.opacity)
-            } else if apps {
-                AppLoadPage(sensors: sensors, opened: opened) { apps = false }.transition(.opacity)
             } else if sensors.available {
                 GeometryReader { space in
                     let now = sensors.snapshot
                     let tall = space.size.height >= 170
                     let wide = space.size.width >= 520
-                    VStack(spacing: tall ? 10 : 6) {
-                        if tall { header(now, showsTitle: wide || sensors.fanMode != .manual) }
-                        if tall, let note = sensors.fanNote {
-                            Text(note).themeFont(.body, size: 10.5).foregroundStyle(.orange)
-                                .frame(maxWidth: .infinity, alignment: .leading).lineLimit(2)
-                        }
-                        if tall && wide {
-                            HStack(alignment: .top, spacing: 16) {
-                                temperatures(now).frame(width: 150)
-                                graph.frame(maxWidth: .infinity, maxHeight: .infinity)
-                                fans(now).frame(width: 178)
-                            }
-                            .frame(maxHeight: .infinity, alignment: .top)
-                            cores(now).frame(height: 30)
-                        } else if tall {
-                            // A narrower panel: the temperatures across, the fans across beneath.
-                            HStack(alignment: .top, spacing: 14) {
-                                ForEach(SensorKind.shown) { TemperatureRow(kind: $0, degrees: $0.value(in: now), detail: nil) }
-                            }
-                            HStack(spacing: 14) { ForEach(now.fans) { FanRow(fan: $0) } }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Spacer(minLength: 0)
-                            cores(now).frame(height: 30)
-                        } else {
-                            // The smallest panel: the three temperatures across, the fans beneath.
-                            HStack(alignment: .top, spacing: 14) {
-                                ForEach(SensorKind.shown) {
-                                    TemperatureRow(kind: $0, degrees: $0.value(in: now), detail: nil, bar: false)
+                    ScrollViewReader { proxy in
+                        ScrollView(.vertical) {
+                            VStack(spacing: tall ? 10 : 6) {
+                                if tall {
+                                    header(now, showsTitle: wide || sensors.fanMode != .manual) {
+                                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                                            proxy.scrollTo("hardware", anchor: .top)
+                                        }
+                                    }
                                 }
+                                if tall, let note = sensors.fanNote {
+                                    Text(note).themeFont(.body, size: 10.5).foregroundStyle(.orange)
+                                        .frame(maxWidth: .infinity, alignment: .leading).lineLimit(2)
+                                }
+                                if tall && wide {
+                                    HStack(alignment: .top, spacing: 16) {
+                                        temperatures(now).frame(width: 150)
+                                        graph.frame(maxWidth: .infinity, maxHeight: .infinity)
+                                        fans(now).frame(width: 178)
+                                    }
+                                    .frame(height: max(150, min(space.size.height * 0.45, 210)))
+                                    cores(now).frame(height: 30)
+                                } else if tall {
+                                    // A narrower panel: the temperatures across, the fans across beneath.
+                                    HStack(alignment: .top, spacing: 14) {
+                                        ForEach(SensorKind.shown) { TemperatureRow(kind: $0, degrees: $0.value(in: now), detail: nil) }
+                                    }
+                                    HStack(spacing: 14) { ForEach(now.fans) { FanRow(fan: $0) } }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    cores(now).frame(height: 30)
+                                } else {
+                                    // The smallest panel: the three temperatures across, the fans beneath.
+                                    HStack(alignment: .top, spacing: 14) {
+                                        ForEach(SensorKind.shown) {
+                                            TemperatureRow(kind: $0, degrees: $0.value(in: now), detail: nil, bar: false)
+                                        }
+                                    }
+                                    HStack(spacing: 14) { ForEach(now.fans) { FanRow(fan: $0, compact: true) } }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                // Under everything, the load by application: shut until it's opened.
+                                HardwareSection(sensors: sensors, opened: opened).id("hardware")
                             }
-                            HStack(spacing: 14) { ForEach(now.fans) { FanRow(fan: $0, compact: true) } }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Spacer(minLength: 0)
+                            .padding(tall ? 12 : 10)
                         }
+                        .scrollIndicators(.never)
                     }
-                    .padding(tall ? 12 : 10)
                 }
             } else {
                 VStack(spacing: 6) {
@@ -86,7 +92,6 @@ struct SensorsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: guide)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: apps)
         // The applications behind the load are read while the tab is on screen, for the hardware page and
         // for what a core says when the pointer rests on it.
         .onAppear { sensors.watchesApps = true }
@@ -95,12 +100,12 @@ struct SensorsView: View {
 
     // MARK: Header
 
-    private func header(_ now: SensorSnapshot, showsTitle: Bool) -> some View {
+    private func header(_ now: SensorSnapshot, showsTitle: Bool, jump: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
             if showsTitle { Text("Capteurs").themeFont(.display, size: 14, weight: .bold) }
             Spacer(minLength: 0)
             FanControl(sensors: sensors)
-            appsButton(labelled: showsTitle)
+            appsButton(labelled: showsTitle, jump: jump)
             ShelfIconButton(symbol: "questionmark.circle", label: "Légende et repères") { guide = true }
             if let watts = now.watts {
                 HStack(spacing: 3) {
@@ -117,9 +122,9 @@ struct SensorsView: View {
         .frame(height: 20)
     }
 
-    /// The way to the hardware page, in words where there is room.
-    private func appsButton(labelled: Bool) -> some View {
-        Button { apps = true } label: {
+    /// Takes the page down to the hardware, in words where there is room.
+    private func appsButton(labelled: Bool, jump: @escaping () -> Void) -> some View {
+        Button(action: jump) {
             HStack(spacing: 4) {
                 Image(systemName: "list.bullet.rectangle").font(.system(size: 10.5, weight: .semibold))
                 if labelled { Text("Apps").themeFont(.body, size: 11, weight: .semibold) }
@@ -130,7 +135,7 @@ struct SensorsView: View {
             .contentShape(Capsule())
         }
         .buttonStyle(PlayerPressStyle(diameter: 0))
-        .help("Matériel : charge du processeur et du GPU par application, et mémoire")
+        .help("Descendre à la charge par application : processeur, GPU et mémoire")
         .accessibilityLabel("Matériel et applications")
     }
 
@@ -166,22 +171,13 @@ struct SensorsView: View {
     private func cores(_ now: SensorSnapshot) -> some View {
         let kinds = sensors.coreKinds
         return HStack(alignment: .bottom, spacing: 10) {
-            Button { apps = true } label: {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 2) {
-                        Text("Processeur")
-                        Image(systemName: "chevron.right").font(.system(size: 7, weight: .bold))
-                    }
-                    .themeFont(.body, size: 10, weight: .medium).foregroundStyle(.themeSecondary)
-                    Text(now.processor.formatted(.percent.precision(.fractionLength(0))))
-                        .themeFont(.display, size: 15, weight: .bold).monospacedDigit()
-                        .contentTransition(.numericText())
-                }
-                .frame(width: 80, alignment: .leading)
-                .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Processeur").themeFont(.body, size: 10, weight: .medium).foregroundStyle(.themeSecondary)
+                Text(now.processor.formatted(.percent.precision(.fractionLength(0))))
+                    .themeFont(.display, size: 15, weight: .bold).monospacedDigit()
+                    .contentTransition(.numericText())
             }
-            .buttonStyle(.plain)
-            .help("Voir la charge par application")
+            .frame(width: 80, alignment: .leading)
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(now.cores.indices, id: \.self) { index in
                     // A little more room where one kind of core gives way to the next.
@@ -691,20 +687,18 @@ private struct ScaleBar: View {
     }
 }
 
-/// The hardware page, as a list that opens: the processor, the graphics chip and the memory each with
-/// their load, their last minutes and the applications behind it.
-private struct AppLoadPage: View {
+/// The load by application, under the sensors: the processor, the graphics chip and the memory each
+/// as a row that opens on its last minutes and the applications behind it. Every row starts shut.
+private struct HardwareSection: View {
     let sensors: SensorsFeature
-    let close: () -> Void
 
     @State private var cpuOpen: Bool
     @State private var gpuOpen: Bool
     @State private var memoryOpen: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(sensors: SensorsFeature, opened: Set<String>, close: @escaping () -> Void) {
+    init(sensors: SensorsFeature, opened: Set<String>) {
         self.sensors = sensors
-        self.close = close
         _cpuOpen = State(initialValue: opened.contains("CPU"))
         _gpuOpen = State(initialValue: opened.contains("GPU"))
         _memoryOpen = State(initialValue: opened.contains("RAM"))
@@ -713,53 +707,21 @@ private struct AppLoadPage: View {
     var body: some View {
         let now = sensors.snapshot
         let cores = Double(max(now.cores.count, 1))
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Button(action: close) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
-                        Text("Capteurs").themeFont(.body, size: 11, weight: .semibold)
-                    }
-                    .foregroundStyle(.themeSecondary)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PlayerPressStyle(diameter: 0))
-                Spacer()
-                Text("Matériel").themeFont(.display, size: 14, weight: .bold)
-            }
-            .frame(height: 22)
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 14) {
-                    usage(
-                        "CPU", load: now.processor, open: $cpuOpen, history: sensors.history.map(\.processor),
-                        apps: sensors.appLoads.map { ($0, "\(($0.cpu / cores).formatted(.number.precision(.fractionLength(1)))) %", $0.cpu) }
-                            .sorted { $0.2 > $1.2 }.filter { $0.2 >= 0.05 })
-                    usage(
-                        "GPU", load: now.gpuLoad ?? 0, open: $gpuOpen, history: sensors.history.map { $0.gpuLoad ?? 0 },
-                        apps: sensors.appLoads.map { ($0, "\($0.gpu.formatted(.number.precision(.fractionLength(1)))) %", $0.gpu) }
-                            .sorted { $0.2 > $1.2 }.filter { $0.2 >= 0.05 })
-                    if let memory = now.memory {
-                        memoryRow(memory)
-                        MemoryDetails(memory: memory)
-                    }
-                    scale
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 2)
-                .padding(.bottom, 14)
-            }
-            .scrollIndicators(.never)
-            // Only the foot fades: a fade at the top would dim the first row.
-            .mask {
-                VStack(spacing: 0) {
-                    Color.black
-                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 14)
-                }
-            }
+        return VStack(alignment: .leading, spacing: 12) {
+            Divider().opacity(0.4)
+            Text("Matériel").themeFont(.body, size: 12, weight: .bold)
+            usage(
+                "CPU", load: now.processor, open: $cpuOpen, history: sensors.history.map(\.processor),
+                apps: sensors.appLoads.map { ($0, "\(($0.cpu / cores).formatted(.number.precision(.fractionLength(1)))) %", $0.cpu) }
+                    .sorted { $0.2 > $1.2 }.filter { $0.2 >= 0.05 })
+            usage(
+                "GPU", load: now.gpuLoad ?? 0, open: $gpuOpen, history: sensors.history.map { $0.gpuLoad ?? 0 },
+                apps: sensors.appLoads.map { ($0, "\($0.gpu.formatted(.number.precision(.fractionLength(1)))) %", $0.gpu) }
+                    .sorted { $0.2 > $1.2 }.filter { $0.2 >= 0.05 })
+            if let memory = now.memory { memoryRow(memory) }
+            scale
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 16)
-        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: cpuOpen)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: gpuOpen)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: memoryOpen)
@@ -845,6 +807,7 @@ private struct AppLoadPage: View {
                 appList(
                     rows.map { ($0, ByteCountFormatter.string(fromByteCount: Int64($0.memory), countStyle: .memory)) },
                     empty: "Mesure en cours…")
+                MemoryDetails(memory: memory)
             }
         }
     }
