@@ -943,6 +943,7 @@ struct MediaView: View {
             .foregroundStyle(.themeInk.opacity(0.55))
             .multilineTextAlignment(.center)
             .frame(maxWidth: 320)
+            QuickStartRow(quick: media.quickStarts).padding(.top, 4)
             Spacer(minLength: 0)
             Waveform(level: 0, time: 0, tint: theme.color(theme.waveform.fill, artwork: nil))
                 .frame(height: 14)

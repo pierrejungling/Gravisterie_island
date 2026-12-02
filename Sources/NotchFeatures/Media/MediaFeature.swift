@@ -174,6 +174,9 @@ public final class MediaFeature: NotchFeature {
 
     public var view: some View { MediaView(media: self) }
 
+    /// What starts music from the idle tab: resume, a playlist, a station's link.
+    public let quickStarts = QuickStarts()
+
     /// Whether a now-playing source (helper process or notifications) is running.
     var isListening: Bool { stream != nil || !notificationTokens.isEmpty }
 
