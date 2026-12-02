@@ -40,7 +40,7 @@ struct SensorsView: View {
                         }
                         if tall && wide {
                             HStack(alignment: .top, spacing: 16) {
-                                temperatures(now).frame(width: 200)
+                                temperatures(now).frame(width: 150)
                                 graph.frame(maxWidth: .infinity, maxHeight: .infinity)
                                 fans(now).frame(width: 178)
                             }
@@ -93,7 +93,7 @@ struct SensorsView: View {
             if showsTitle { Text("Capteurs").themeFont(.display, size: 14, weight: .bold) }
             Spacer(minLength: 0)
             FanControl(sensors: sensors)
-            ShelfIconButton(symbol: "list.bullet.rectangle", label: "Matériel et applications") { apps = true }
+            appsButton(labelled: showsTitle)
             ShelfIconButton(symbol: "questionmark.circle", label: "Légende et repères") { guide = true }
             if let watts = now.watts {
                 HStack(spacing: 3) {
@@ -110,15 +110,31 @@ struct SensorsView: View {
         .frame(height: 20)
     }
 
+    /// The way to the hardware page, in words where there is room.
+    private func appsButton(labelled: Bool) -> some View {
+        Button { apps = true } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "list.bullet.rectangle").font(.system(size: 10.5, weight: .semibold))
+                if labelled { Text("Apps").themeFont(.body, size: 11, weight: .semibold) }
+            }
+            .padding(.horizontal, labelled ? 9 : 7).frame(height: 22)
+            .foregroundStyle(.themeInk)
+            .background(Capsule().fill(.themeInk.opacity(0.1)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PlayerPressStyle(diameter: 0))
+        .help("Matériel : charge du processeur et du GPU par application, et mémoire")
+        .accessibilityLabel("Matériel et applications")
+    }
+
     // MARK: Temperatures
 
     private func temperatures(_ now: SensorSnapshot) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 9) {
             ForEach(SensorKind.shown) { kind in
                 TemperatureRow(
                     kind: kind, degrees: kind.value(in: now),
-                    detail: kind == .cpu ? now.cpuHottest.map { "max \(Int($0.rounded())) °" }
-                        : kind == .gpu ? now.gpuHottest.map { "max \(Int($0.rounded())) °" } : nil)
+                    detail: kind == .chip ? now.chipHottest.map { "max \(Int($0.rounded())) °" } : nil)
             }
         }
     }
@@ -143,13 +159,22 @@ struct SensorsView: View {
     private func cores(_ now: SensorSnapshot) -> some View {
         let kinds = sensors.coreKinds
         return HStack(alignment: .bottom, spacing: 10) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Processeur").themeFont(.body, size: 10, weight: .medium).foregroundStyle(.themeSecondary)
-                Text(now.processor.formatted(.percent.precision(.fractionLength(0))))
-                    .themeFont(.display, size: 15, weight: .bold).monospacedDigit()
-                    .contentTransition(.numericText())
+            Button { apps = true } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 2) {
+                        Text("Processeur")
+                        Image(systemName: "chevron.right").font(.system(size: 7, weight: .bold))
+                    }
+                    .themeFont(.body, size: 10, weight: .medium).foregroundStyle(.themeSecondary)
+                    Text(now.processor.formatted(.percent.precision(.fractionLength(0))))
+                        .themeFont(.display, size: 15, weight: .bold).monospacedDigit()
+                        .contentTransition(.numericText())
+                }
+                .frame(width: 80, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .frame(width: 80, alignment: .leading)
+            .buttonStyle(.plain)
+            .help("Voir la charge par application")
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(now.cores.indices, id: \.self) { index in
                     // A little more room where one kind of core gives way to the next.
@@ -670,7 +695,7 @@ private struct AppLoadPage: View {
     var body: some View {
         let now = sensors.snapshot
         let cores = Double(max(now.cores.count, 1))
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Button(action: close) {
                     HStack(spacing: 4) {
@@ -684,8 +709,9 @@ private struct AppLoadPage: View {
                 Spacer()
                 Text("Matériel").themeFont(.display, size: 14, weight: .bold)
             }
+            .frame(height: 22)
             ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 14) {
                     usage(
                         "CPU", load: now.processor, open: $cpuOpen, tint: .accentColor,
                         history: sensors.history.map(\.processor),
@@ -702,7 +728,9 @@ private struct AppLoadPage: View {
             .scrollIndicators(.never)
             .fadingEdges()
         }
-        .padding(12)
+        .padding(.horizontal, 14)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: cpuOpen)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: gpuOpen)
     }
@@ -743,7 +771,7 @@ private struct AppLoadPage: View {
                         ForEach(Array(rows), id: \.0.id) { app, share in
                             HStack(spacing: 8) {
                                 AppIconView(path: app.path).frame(width: 18, height: 18)
-                                Text(app.name).themeFont(.body, size: 11.5).lineLimit(1)
+                                Text(AppNames.readable(app.name)).themeFont(.body, size: 11.5).lineLimit(1)
                                 Spacer(minLength: 4)
                                 Text((share * (title == "CPU" ? 1 : 1)).formatted(.number.precision(.fractionLength(1))) + " %")
                                     .themeFont(.body, size: 11.5, weight: .medium).monospacedDigit()
@@ -871,5 +899,28 @@ private enum AppIcons {
         let image = NSWorkspace.shared.icon(forFile: path)
         cache[path] = image
         return image
+    }
+}
+
+/// System processes go by names written for programs; a few are said the way a person would.
+private enum AppNames {
+    private static let known = [
+        "com.apple.WebKit.WebContent": "Contenu web (WebKit)",
+        "com.apple.WebKit.GPU": "Graphismes web (WebKit)",
+        "com.apple.WebKit.Networking": "Réseau web (WebKit)",
+        "com.apple.appkit.xpc.openAndSavePanelService": "Fenêtres Ouvrir / Enregistrer",
+        "WindowManager": "Gestionnaire de fenêtres",
+        "clouddj": "iCloud",
+        "cloudd": "iCloud",
+        "bird": "iCloud Drive",
+        "fileproviderd": "Fichiers (iCloud, Dropbox…)",
+        "WindowServer": "Affichage (WindowServer)",
+        "mediaanalysisd": "Analyse des photos",
+        "replayd": "Enregistrement de l'écran",
+    ]
+
+    static func readable(_ name: String) -> String {
+        if let nice = known[name] { return nice }
+        return name.hasPrefix("com.apple.") ? String(name.dropFirst("com.apple.".count)) : name
     }
 }

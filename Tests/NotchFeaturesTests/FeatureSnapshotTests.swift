@@ -289,10 +289,6 @@ struct FeatureSnapshotTests {
             var sample = sensors.snapshot
             sample.at = end.addingTimeInterval(Double(index - 1080) * 20)
             sample.chip = 45 + 18 * sin(Double(index) / 60) + Double(index % 7)
-            sample.cpu = 52 + 8 * sin(Double(index) / 70)
-            sample.cpuHottest = 61
-            sample.gpu = 48 + 5 * sin(Double(index) / 50)
-            sample.gpuHottest = 56
             sample.gpuLoad = 0.2 + 0.15 * sin(Double(index) / 30)
             sample.cores = (0..<18).map { 0.05 + 0.1 * Double($0 % 7) }
             sample.memory = MemoryReading(
