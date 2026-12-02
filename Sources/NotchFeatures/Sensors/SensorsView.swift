@@ -710,6 +710,8 @@ private struct HardwareSection: View {
         return VStack(alignment: .leading, spacing: 12) {
             Divider().opacity(0.4)
             Text("Matériel").themeFont(.body, size: 12, weight: .bold)
+            // Side by side, so more than one can be open at once.
+            HStack(alignment: .top, spacing: 14) {
             usage(
                 "CPU", load: now.processor, open: $cpuOpen, history: sensors.history.map(\.processor),
                 apps: sensors.appLoads.map { ($0, "\(($0.cpu / cores).formatted(.number.precision(.fractionLength(1)))) %", $0.cpu) }
@@ -719,6 +721,7 @@ private struct HardwareSection: View {
                 apps: sensors.appLoads.map { ($0, "\($0.gpu.formatted(.number.precision(.fractionLength(1)))) %", $0.gpu) }
                     .sorted { $0.2 > $1.2 }.filter { $0.2 >= 0.05 })
             if let memory = now.memory { memoryRow(memory) }
+            }
             scale
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -742,16 +745,21 @@ private struct HardwareSection: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// A heading row: chevron, name, bar, a pastille and the figure.
+    /// A heading: chevron, name and figure over a bar, with the pastille under it.
     private func heading(
         _ title: String, load: Double, color: Color, badge: (String, Color), open: Binding<Bool>
     ) -> some View {
         Button { open.wrappedValue.toggle() } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
-                    .rotationEffect(.degrees(open.wrappedValue ? 90 : 0))
-                    .foregroundStyle(.themeSecondary).frame(width: 10)
-                Text(title).themeFont(.body, size: 12, weight: .semibold).frame(width: 38, alignment: .leading)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 5) {
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+                        .rotationEffect(.degrees(open.wrappedValue ? 90 : 0))
+                        .foregroundStyle(.themeSecondary).frame(width: 10)
+                    Text(title).themeFont(.body, size: 12, weight: .semibold)
+                    Spacer(minLength: 4)
+                    Text(load.formatted(.percent.precision(.fractionLength(0)))).themeFont(.body, size: 12, weight: .semibold)
+                        .monospacedDigit().contentTransition(.numericText())
+                }
                 Capsule().fill(.themeInk.opacity(0.1)).frame(height: 6)
                     .overlay(alignment: .leading) {
                         GeometryReader { space in
@@ -760,12 +768,10 @@ private struct HardwareSection: View {
                     }
                 HStack(spacing: 4) {
                     Circle().fill(badge.1).frame(width: 6, height: 6)
-                    Text(badge.0).themeFont(.body, size: 10, weight: .semibold)
+                    Text(badge.0).themeFont(.body, size: 10, weight: .semibold).lineLimit(1)
                 }
                 .padding(.horizontal, 7).frame(height: 18)
                 .background(Capsule().fill(badge.1.opacity(0.16)))
-                Text(load.formatted(.percent.precision(.fractionLength(0)))).themeFont(.body, size: 12, weight: .semibold)
-                    .monospacedDigit().contentTransition(.numericText()).frame(width: 44, alignment: .trailing)
             }
             .contentShape(Rectangle())
         }
@@ -785,6 +791,7 @@ private struct HardwareSection: View {
                 appList(apps.map { ($0.0, $0.1) }, empty: "Aucune application active")
             }
         }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private func memoryRow(_ memory: MemoryReading) -> some View {
@@ -810,28 +817,28 @@ private struct HardwareSection: View {
                 MemoryDetails(memory: memory)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     /// The applications behind a figure, the heaviest first, with their icons.
     @ViewBuilder private func appList(_ rows: [(AppLoad, String)], empty: String) -> some View {
         if !sensors.appsMeasured || rows.isEmpty {
             Text(sensors.appsMeasured ? empty : "Mesure en cours…").themeFont(.body, size: 10.5)
-                .foregroundStyle(.themeSecondary).padding(.leading, 18)
+                .foregroundStyle(.themeSecondary)
         } else {
             VStack(spacing: 1) {
                 ForEach(rows.prefix(40), id: \.0.id) { app, figure in
-                    HStack(spacing: 8) {
-                        AppIconView(path: app.path).frame(width: 18, height: 18)
-                        Text(AppNames.readable(app.name)).themeFont(.body, size: 11.5).lineLimit(1)
+                    HStack(spacing: 6) {
+                        AppIconView(path: app.path).frame(width: 16, height: 16)
+                        Text(AppNames.readable(app.name)).themeFont(.body, size: 11).lineLimit(1)
                         Spacer(minLength: 4)
-                        Text(figure).themeFont(.body, size: 11.5, weight: .medium).monospacedDigit()
+                        Text(figure).themeFont(.body, size: 11, weight: .medium).monospacedDigit()
                             .foregroundStyle(.themeSecondary)
                     }
                     .frame(height: 22)
                     .accessibilityElement(children: .combine)
                 }
             }
-            .padding(.leading, 18)
         }
     }
 }
@@ -883,7 +890,6 @@ private struct MemoryDetails: View {
             Text("Allumé depuis \(Duration.seconds(ProcessInfo.processInfo.systemUptime).formatted(.units(allowed: [.days, .hours, .minutes], width: .narrow)))")
                 .themeFont(.body, size: 10.5).foregroundStyle(.themeSecondary).padding(.top, 2)
         }
-        .padding(.leading, 18)
     }
 
     private func line(_ title: String, _ value: String) -> some View {
