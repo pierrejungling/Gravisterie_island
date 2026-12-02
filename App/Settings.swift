@@ -311,6 +311,10 @@ private struct GeneralPage: View {
                 if let loginError {
                     Text(loginError).font(.caption).foregroundStyle(.red)
                 }
+                Toggle(isOn: $preferences.showsMenuBarIcon) {
+                    Text("Afficher l'icône dans la barre des menus")
+                    Text("Les réglages restent accessibles depuis la roue crantée de l'île.")
+                }
             }
             Section("Raccourcis clavier") {
                 LabeledContent {

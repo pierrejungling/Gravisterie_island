@@ -306,6 +306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         statusItem = StatusItemController(updater: updater) { [weak self] in self?.settings.show($0) }
+        observeContinuously { [weak self] in self?.statusItem?.isVisible = self?.preferences.showsMenuBarIcon ?? true }
     }
 
     /// Show in Notch links from scripts and other apps: ilovenotch://show?title=….

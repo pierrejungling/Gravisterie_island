@@ -159,6 +159,12 @@ public final class NotchPreferences {
 
     public nonisolated static let defaultGlassVeil = 0.3
 
+    /// The app's icon in the menu bar, a way in to the settings and to quit. The notch reaches the
+    /// settings too, so it can go.
+    public var showsMenuBarIcon: Bool {
+        didSet { defaults.set(showsMenuBarIcon, forKey: Key.showsMenuBarIcon) }
+    }
+
     /// A live activity when the volume changes or mutes.
     public var showsVolume: Bool {
         didSet { defaults.set(showsVolume, forKey: Key.showsVolume) }
@@ -268,6 +274,7 @@ public final class NotchPreferences {
                     ?? Self.defaultGlassVeil, 0), 1)
         showsVolume = defaults.object(forKey: Key.showsVolume) as? Bool ?? true
         showsBattery = defaults.object(forKey: Key.showsBattery) as? Bool ?? true
+        showsMenuBarIcon = defaults.object(forKey: Key.showsMenuBarIcon) as? Bool ?? true
         replacesVolumeDisplay = defaults.bool(forKey: Key.replacesVolumeDisplay)
         showsAccessoryBattery = defaults.bool(forKey: Key.showsAccessoryBattery)
         // Stored empty means cleared; nothing stored means the default.
@@ -355,6 +362,7 @@ public final class NotchPreferences {
         expandedSize = Self.defaultExpandedSize
         showsVolume = true
         showsBattery = true
+        showsMenuBarIcon = true
         replacesVolumeDisplay = false
         showsAccessoryBattery = false
         notchShortcut = Self.defaultNotchShortcut
@@ -376,6 +384,7 @@ public final class NotchPreferences {
         static let expandedSize = "expandedSize"
         static let showsVolume = "showsVolume"
         static let showsBattery = "showsBattery"
+        static let showsMenuBarIcon = "showsMenuBarIcon"
         static let replacesVolumeDisplay = "replacesVolumeDisplay"
         static let showsAccessoryBattery = "showsAccessoryBattery"
         static let notchShortcut = "notchShortcut"

@@ -12,6 +12,16 @@ struct NotchPreferencesTests {
     /// Every tab except those that start off, like the camera mirror.
     private let defaultTabs = FeatureID.allCases.filter { !NotchPreferences.offByDefault.contains($0) }
 
+    @Test func theMenuBarIconIsOnUntilTurnedOffAndComesBackOnReset() throws {
+        let defaults = try #require(UserDefaults(suiteName: "icon-\(UUID())"))
+        let preferences = NotchPreferences(defaults: defaults)
+        #expect(preferences.showsMenuBarIcon)
+        preferences.showsMenuBarIcon = false
+        #expect(!NotchPreferences(defaults: defaults).showsMenuBarIcon, "kept between launches")
+        preferences.reset()
+        #expect(NotchPreferences(defaults: defaults).showsMenuBarIcon)
+    }
+
     @Test func theGlassVeilIsKeptClampedAndStartsWhereItWasSetByHand() throws {
         let defaults = try #require(UserDefaults(suiteName: "veil-\(UUID())"))
         #expect(NotchPreferences(defaults: defaults).glassVeil == NotchPreferences.defaultGlassVeil)
