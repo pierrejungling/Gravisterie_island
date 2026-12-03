@@ -108,7 +108,12 @@ final class NotchController {
     /// Where the pointer counts as over the notch as it's drawn right now, in screen coordinates.
     private func notchFrame() -> CGRect {
         let size = metrics.size(for: engine.state, expanded: preferences.expandedSize)
-        return metrics.hoverFrame(for: size, in: panel.frame).offsetBy(dx: metrics.offset(for: engine.state), dy: 0)
+        let frame = metrics.hoverFrame(for: size, in: panel.frame).offsetBy(dx: metrics.offset(for: engine.state), dy: 0)
+        guard NotchView.reachesAround(engine.state.presentation, on: metrics) else { return frame }
+        let reach = NotchMetrics.islandReach
+        return CGRect(
+            x: frame.minX - reach.width, y: frame.minY - reach.height, width: frame.width + 2 * reach.width,
+            height: frame.height + reach.height)
     }
 
     private func handleScroll(_ event: NSEvent) {

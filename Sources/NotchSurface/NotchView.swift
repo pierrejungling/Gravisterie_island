@@ -80,6 +80,11 @@ struct NotchView: View {
         return Themes.theme(id).withAccent(preferences.themeAccents[id]).withGlow(preferences.themeGlows[id])
     }
 
+    /// Whether the resting island answers the pointer around the camera, not only on it.
+    static func reachesAround(_ presentation: NotchPresentationState, on metrics: NotchMetrics) -> Bool {
+        metrics.floating && (presentation == .compact || presentation == .hoverArmed)
+    }
+
     var body: some View {
         let presentation = engine.state.presentation
         let resting = engine.state.restingActivity
@@ -130,7 +135,23 @@ struct NotchView: View {
             }
         }
         .gradientSymbols()
-        .contentShape(outline)
+        // A floating island at rest sits in the camera's own cutout, which the pointer barely
+        // reaches: a margin around it, drawn all but clear so the window server still sends the
+        // pointer here, wakes it as the pointer comes near.
+        .background(alignment: .top) {
+            if Self.reachesAround(presentation, on: metrics) {
+                RoundedRectangle(cornerRadius: (size.height + NotchMetrics.islandReach.height) / 2, style: .continuous)
+                    .fill(.black.opacity(0.012))
+                    .frame(
+                        width: size.width + 2 * NotchMetrics.islandReach.width,
+                        height: size.height + metrics.topInset + NotchMetrics.islandReach.height)
+                    .offset(y: -metrics.topInset)
+                    .allowsHitTesting(false)
+            }
+        }
+        .contentShape(
+            Self.reachesAround(presentation, on: metrics)
+                ? AnyShape(Reach(top: metrics.topInset, reach: NotchMetrics.islandReach)) : AnyShape(outline))
         .onHover { engine.send($0 ? .pointerEntered : .pointerExited) }
         .onTapGesture { engine.send(.clicked) }
         .dropDestination(for: URL.self) { urls, _ in
@@ -1108,5 +1129,18 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+/// The resting island's frame grown by `reach` on each side and below, and up to the screen's edge.
+private struct Reach: Shape {
+    let top: CGFloat
+    let reach: CGSize
+
+    func path(in rect: CGRect) -> Path {
+        let grown = CGRect(
+            x: rect.minX - reach.width, y: rect.minY - top, width: rect.width + 2 * reach.width,
+            height: rect.height + top + reach.height)
+        return Path(roundedRect: grown, cornerRadius: grown.height / 2, style: .continuous)
     }
 }

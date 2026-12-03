@@ -41,6 +41,8 @@ struct NotchMetrics: Equatable {
     }
     static let pillMaxWidth: CGFloat = 400  // the most the pill grows around a live activity
     static let pillInset: CGFloat = 3  // gap above the floating pill
+    /// How far round a resting floating island the pointer wakes it, beside it and below it.
+    static let islandReach = CGSize(width: 16, height: 10)
     /// The island as measured on a display that has one: as wide as the camera's gap, 9 pt shorter
     /// than the safe area, and 8.5 pt down from the top edge, so it ends at the safe area's.
     static let islandTop: CGFloat = 8.5
