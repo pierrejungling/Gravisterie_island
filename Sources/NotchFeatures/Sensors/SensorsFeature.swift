@@ -32,13 +32,20 @@ public final class SensorsFeature: NotchFeature {
     public let id = FeatureID.sensors
     public var phase: FeaturePhase = .stopped {
         didSet {
-            if phase == .stopped { stop() } else if oldValue == .stopped { start() }
+            // Opening the tab restarts the reading at once: in the background the loop may be twenty
+            // seconds from its next one, and the graph would wait that long.
+            if phase == .stopped {
+                stop()
+            } else if oldValue == .stopped || (phase == .foreground && oldValue != .foreground) {
+                start()
+            }
             if phase == .foreground, oldValue != .foreground { Task { await refreshHelper() } }
         }
     }
 
     private(set) var snapshot = SensorSnapshot()
-    /// The last readings every two seconds while the tab is on screen, oldest first.
+    /// The last readings, oldest first: every two seconds while the tab is on screen, every twenty
+    /// otherwise, so the three-minute scale already has a line when the tab opens.
     private(set) var history: [SensorSnapshot] = []
     /// A reading every twenty seconds for the last six hours, kept while the notch is up, so the
     /// longer scales have something to show when the tab opens.
@@ -161,10 +168,8 @@ public final class SensorsFeature: NotchFeature {
         next.cores = load.read() ?? snapshot.cores
         available = smc != nil || temperatures != nil
         snapshot = next
-        if phase == .foreground {
-            history.append(next)
-            if history.count > Self.capacity { history.removeFirst(history.count - Self.capacity) }
-        }
+        history.append(next)
+        if history.count > Self.capacity { history.removeFirst(history.count - Self.capacity) }
         if longHistory.last.map({ next.at.timeIntervalSince($0.at) >= Self.longInterval - 1 }) ?? true {
             longHistory.append(next)
             if longHistory.count > Self.longCapacity { longHistory.removeFirst(longHistory.count - Self.longCapacity) }

@@ -94,3 +94,20 @@ struct SensorScaleTests {
         #expect(sensors.points(now: end).isEmpty, "no battery readings were seeded")
     }
 }
+
+/// The graph has its points as soon as the tab opens.
+@MainActor
+struct SensorOpeningTests {
+    @Test func openingTheTabReadsAtOnce() async throws {
+        let sensors = SensorsFeature(defaults: UserDefaults(suiteName: "opening-\(UUID().uuidString)")!)
+        sensors.range = .minutes3
+        sensors.phase = .background
+        try await Task.sleep(for: .seconds(1))
+        let before = sensors.history.count
+        #expect(before == 1, "a reading kept even before the tab shows")
+        sensors.phase = .foreground
+        try await Task.sleep(for: .seconds(1))
+        #expect(sensors.history.count == 2, "not after the background's twenty seconds")
+        sensors.phase = .stopped
+    }
+}
