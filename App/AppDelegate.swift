@@ -4,6 +4,7 @@ import NotchCore
 import NotchFeatures
 import NotchSurface
 import NotchTheme
+import OSLog
 import SwiftUI
 
 #if !APP_STORE
@@ -352,6 +353,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         where feature.phase == .stopped && preferences.isEnabled(feature.id) && timer.autoSources.contains(source) {
             feature.phase = .background
         }
+    }
+
+    /// Siri and Spotlight reach the app through its Shortcuts action. Once they're done, macOS's
+    /// App Intents daemon takes it that it opened the app just for them and asks it to quit, even
+    /// when the app was already running. Only that request is turned down.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let asker = NSAppleEventManager.shared().currentAppleEvent?
+            .attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))?.int32Value
+        guard let asker, asker > 0 else { return .terminateNow }
+        var buffer = [CChar](repeating: 0, count: 64)
+        let length = proc_name(asker, &buffer, UInt32(buffer.count))
+        let name = String(decoding: buffer.prefix(Int(max(length, 0))).map(UInt8.init(bitPattern:)), as: UTF8.self)
+        Logger(subsystem: "be.gravisterie.island", category: "app")
+            .notice("Quit asked by \(name, privacy: .public) (\(asker))")
+        return name == "linkd" ? .terminateCancel : .terminateNow
     }
 
     func applicationWillTerminate(_ notification: Notification) {
