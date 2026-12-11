@@ -73,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingMessages: [Activity] = []
     private var statusItem: StatusItemController?
     private let updater = Updater()
+    private let terminationSignal = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
     private lazy var permissions = PermissionsWindowController(model: PermissionsModel(preferences: preferences))
     private lazy var settings = SettingsWindowController(
         preferences: preferences,
@@ -203,6 +204,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// gets past it if a permission can't be granted.
     func applicationDidFinishLaunching(_ notification: Notification) {
         Themes.registerFonts()  // before the notch first draws in a theme's font
+        RespireFeature.releaseStaleLid()
+        // `make install` and others stop the app with a signal: quit properly, so the logo and every
+        // app's volume go back to macOS.
+        signal(SIGTERM, SIG_IGN)
+        terminationSignal.setEventHandler { NSApp.terminate(nil) }
+        terminationSignal.resume()
         if UserDefaults.standard.bool(forKey: "permissions.skipGate") { return start() }
         Task {
             await permissions.model.refresh()

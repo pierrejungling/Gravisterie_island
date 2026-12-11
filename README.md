@@ -46,7 +46,7 @@ L'app est compilée et signée localement : macOS peut redemander les accès (Ca
 
 - Réglages (roue crantée de l'île) : **Relancer** et **Quitter** en bas de la barre latérale.
 - Icône de la barre des menus, si elle est affichée : **Relancer** et **Quitter**.
-- Onglet Respire : **Relancer** rend le logo à macOS puis le reprend, sans fermer l'app. Capot fermé, le logo n'est piloté que si « Allumer capot fermé » est coché et l'écran éveillé.
+- Onglet Respire : **Relancer** rend le logo à macOS puis le reprend, sans fermer l'app. Capot fermé, le logo n'est piloté que si « Allumer capot fermé » est coché, l'écran éveillé **et aucun écran externe branché** : avec un écran externe, macOS teinterait tout l'écran en jaune-rouge (True Tone lit le capteur enfermé).
 
 ## Écran des autorisations
 
@@ -57,7 +57,7 @@ Au lancement, si une autorisation nécessaire à un onglet activé manque, une f
 - Le réseau local n'a pas de vérification possible : macOS le demande au premier usage.
 - L'état est relu auprès du service de confidentialité de macOS (API privée TCC), en plus des API publiques qui gardent parfois la réponse du lancement. Le son du système n'a que cette voie : si elle disparaît, la ligne ne bloque plus.
 - Accessibilité : après une recompilation sans certificat, l'ancienne entrée reste cochée dans les Réglages Système sans valoir pour la nouvelle version. « Autoriser » la retire (`tccutil reset Accessibility be.gravisterie.island`) et la redemande.
-- La fenêtre reprend le thème Gravisterie nuit. Tant qu'elle est ouverte, comme les Réglages, l'app prend une icône dans le Dock ; elle la rend à la fermeture.
+- La fenêtre reprend le verre de l'île (thème Gravisterie nuit, curseur Transparence de Réglages › Apparence, fond plein avec « Réduire la transparence »). Tant qu'elle est ouverte, comme les Réglages, l'app prend une icône dans le Dock ; elle la rend à la fermeture.
 - Si une autorisation ne peut pas être accordée : `defaults write be.gravisterie.island permissions.skipGate -bool true` saute l'écran.
 
 ## Signature : garder les autorisations d'une version à l'autre

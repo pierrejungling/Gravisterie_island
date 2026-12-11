@@ -18,23 +18,36 @@ enum Gravisterie {
     static let brown = Color(red: 0x16 / 255, green: 0x12 / 255, blue: 0x0f / 255)
     static var ink: Color { theme.color(.ink) }
     static var accent: Color { theme.color(.accent) }
-    static var line: Color { theme.color(.accent).opacity(0.18) }
-    static let radius: CGFloat = 2
+    /// The soft groups of the island's header: rounded, a trace of the sheet and of the ink.
+    static let radius: CGFloat = 12
 }
 
-/// The theme's outlined button, or its accent block for the main action, with press feedback.
+/// A soft glass group, as the island lays them over its sheet.
+struct SoftGroup: View {
+    var radius = Gravisterie.radius
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        shape.fill(Gravisterie.theme.surface.color.color.opacity(0.4))
+            .overlay(shape.fill(Gravisterie.ink.opacity(0.06)))
+            .overlay(shape.strokeBorder(Gravisterie.ink.opacity(0.09)))
+    }
+}
+
+/// A soft button, or an accent one for the main action, with press feedback.
 struct PressStyle: ButtonStyle {
     var prominent = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Gravisterie.radius)
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         configuration.label
             .themeFont(.body, size: 12, weight: .semibold)
             .padding(.horizontal, 14)
             .padding(.vertical, 6)
             .foregroundStyle(prominent ? Gravisterie.theme.color(.onAccent) : Gravisterie.ink)
-            .background(prominent ? Gravisterie.accent : Gravisterie.brown.opacity(0.8), in: shape)
-            .overlay(shape.strokeBorder(prominent ? .clear : Gravisterie.accent.opacity(0.45)))
+            .background {
+                if prominent { shape.fill(Gravisterie.accent) } else { SoftGroup(radius: 9) }
+            }
             .contentShape(shape)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
@@ -111,7 +124,7 @@ enum PermissionState: Equatable {
 final class PermissionsModel {
     private(set) var items: [Permission] = []
     private(set) var states: [Permission: PermissionState] = [:]
-    @ObservationIgnored private let preferences: NotchPreferences
+    @ObservationIgnored let preferences: NotchPreferences
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored private let signature = PermissionsModel.signature()
 
@@ -406,7 +419,8 @@ final class PermissionsWindowController {
         window.titleVisibility = .hidden
         window.title = "Autorisations"
         window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = NSColor(Gravisterie.brown)
+        window.isOpaque = false
+        window.backgroundColor = .clear  // the glass sheet draws all of it
         window.isReleasedWhenClosed = false
         window.center()
         let previous = self.window
@@ -491,11 +505,7 @@ private struct PermissionsView: View {
         .frame(width: 520, height: 660)
         .foregroundStyle(.themeInk)
         .background {
-            ZStack {
-                Gravisterie.brown
-                TopoBackground(color: Gravisterie.accent, cell: 14, opacity: 0.1)
-            }
-            .ignoresSafeArea()
+            GlassSheet(theme: Gravisterie.theme, veil: model.preferences.glassVeil, solid: Gravisterie.brown)
         }
         .environment(\.theme, Gravisterie.theme)
         .preferredColorScheme(.dark)
@@ -504,11 +514,10 @@ private struct PermissionsView: View {
     private func row(_ permission: Permission) -> some View {
         let granted = model.states[permission] == .granted
         let denied = model.states[permission] == .denied
-        let shape = RoundedRectangle(cornerRadius: Gravisterie.radius)
         return HStack(spacing: 10) {
-            Rectangle()
+            Circle()
                 .fill(granted ? Gravisterie.accent : .clear)
-                .overlay(Rectangle().strokeBorder(Gravisterie.accent, lineWidth: 1.5))
+                .overlay(Circle().strokeBorder(Gravisterie.accent, lineWidth: 1.5))
                 .frame(width: 10, height: 10)
                 .accessibilityLabel(granted ? "Accordée" : "En attente")
             VStack(alignment: .leading, spacing: 1) {
@@ -527,8 +536,7 @@ private struct PermissionsView: View {
         }
         .padding(.horizontal, 12)
         .frame(minHeight: 46)
-        .background(Gravisterie.brown.opacity(0.82), in: shape)
-        .overlay(shape.strokeBorder(Gravisterie.line))
+        .background(SoftGroup())
     }
 }
 
