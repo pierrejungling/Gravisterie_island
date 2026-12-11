@@ -133,6 +133,12 @@ final class RespireEngine {
         status = "Désactivé"
     }
 
+    /// Repart de zéro : rend le logo à macOS, puis le reprend.
+    func relaunch() {
+        shutdown()
+        start()
+    }
+
     // MARK: Logique (1 fois par seconde)
 
     func slowTick() {
@@ -158,7 +164,7 @@ final class RespireEngine {
         if lidClosed {
             // Capot fermé : allumé seulement si le Mac (et son écran) est éveillé.
             let want = glowWhenClosed && awake && !hot && !handBack && mode != .off
-            if want && !lidOverridden {
+            if want && (!lidOverridden || !e.isLidOverridden) {
                 e.overrideLid(externalDisplays: SystemMonitor.externalDisplays())
                 lidOverridden = true
                 restartEffect()
@@ -206,7 +212,9 @@ final class RespireEngine {
     /// Une demi-respiration : on lit le niveau une fois, on lance le fondu,
     /// et on programme l'inversion au moment où le niveau atteindra sa cible.
     private func breatheStep(_ e: LightEmitter) {
-        let f = e.factor ?? (rising ? minLevel : maxLevel)
+        // Capot fermé, le niveau relu reste à 0 : on se fie alors à la cible du fondu précédent.
+        let expected = firstStep ? minLevel : (rising ? maxLevel : minLevel)
+        let f = lidOverridden ? expected : (e.factor ?? expected)
         let up = firstStep ? (f < maxLevel - 0.02) : !rising
         firstStep = false
         rising = up

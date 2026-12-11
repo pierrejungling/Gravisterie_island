@@ -17,7 +17,12 @@ edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent:
 edit.addItem(withTitle: "Copier", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
 edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
 edit.addItem(withTitle: "Tout sélectionner", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+// The first menu is the app's, seen while a window gives it a Dock icon and a menu bar.
+let appMenu = NSMenu()
+appMenu.addItem(
+    withTitle: "Quitter Gravisterie Island", action: #selector(NSApplication.terminate), keyEquivalent: "q")
 app.mainMenu = NSMenu()
+app.mainMenu?.addItem(withTitle: "Gravisterie Island", action: nil, keyEquivalent: "").submenu = appMenu
 app.mainMenu?.addItem(withTitle: "Modifier", action: nil, keyEquivalent: "").submenu = edit
 
 app.run()

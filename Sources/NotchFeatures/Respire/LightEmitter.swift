@@ -145,10 +145,14 @@ final class LightEmitter {
     /// le clavier et les écrans externes en mode "capot fermé"
     /// (sinon True Tone peut teinter les écrans externes).
     func overrideLid(externalDisplays: [CGDirectDisplayID]) {
-        set(Key.clamshell, 0)
         setForKeyboards(Key.clamshell, 1)
         setForDisplays(Key.clamshell, 1, ids: externalDisplays)
+        // En dernier : sur macOS 27, l'écriture pour un écran externe referme aussi le logo.
+        set(Key.clamshell, 0)
     }
+
+    /// Faux quand quelque chose a refermé le logo depuis (écran branché, réveil, macOS).
+    var isLidOverridden: Bool { (value(Key.clamshell) as? NSNumber)?.intValue == 0 }
 
     func endLidOverride() {
         set(Key.clamshell, 1)

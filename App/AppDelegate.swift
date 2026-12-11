@@ -73,12 +73,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingMessages: [Activity] = []
     private var statusItem: StatusItemController?
     private let updater = Updater()
+    private lazy var permissions = PermissionsWindowController(model: PermissionsModel(preferences: preferences))
     private lazy var settings = SettingsWindowController(
         preferences: preferences,
         updater: updater,
         notchKey: notchKey,
         clipboardKey: clipboardKey,
         previewAnimation: { [weak self] in self?.coordinator?.previewAnimation() },
+        showPermissions: { [weak self] in self?.permissions.show() },
         featureSettings: { [unowned self] in self.settingsView(for: $0) })
 
     private var featureList: [any NotchFeature] {
@@ -196,8 +198,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func section(_ rows: some View) -> AnyView { AnyView(Section { rows }) }
 
+    /// The app starts once macOS has granted everything its tabs need; until then, only the list of
+    /// what is missing shows. `defaults write be.gravisterie.island permissions.skipGate -bool true`
+    /// gets past it if a permission can't be granted.
     func applicationDidFinishLaunching(_ notification: Notification) {
         Themes.registerFonts()  // before the notch first draws in a theme's font
+        if UserDefaults.standard.bool(forKey: "permissions.skipGate") { return start() }
+        Task {
+            await permissions.model.refresh()
+            if permissions.model.allGranted {
+                start()
+            } else {
+                permissions.show { self.start() }
+            }
+        }
+    }
+
+    /// Opening the app again while it waits for permissions brings their window back in front.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if coordinator == nil { permissions.bringForward() } else { DockPresence.bringForward() }
+        return false
+    }
+
+    /// Quits, then opens the app again once this process is gone.
+    static func relaunch() {
+        let waiter = Process()
+        waiter.executableURL = URL(filePath: "/bin/sh")
+        waiter.arguments = [
+            "-c", #"while kill -0 "$0" 2>/dev/null; do sleep 0.2; done; open "$1""#,
+            String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath,
+        ]
+        guard (try? waiter.run()) != nil else { return }
+        NSApp.terminate(nil)
+    }
+
+    private func start() {
         let content = NotchContent(
             tab: { [unowned self] in self.tabView(for: $0) },
             dropFiles: { [preferences, shelf] urls in preferences.isEnabled(.shelf) && shelf.add(urls) },

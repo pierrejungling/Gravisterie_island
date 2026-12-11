@@ -17,6 +17,7 @@ final class SettingsWindowController {
     private let notchKey: HotKey
     private let clipboardKey: HotKey
     private let previewAnimation: () -> Void
+    private let showPermissions: () -> Void
     private let featureSettings: (FeatureID) -> AnyView?
     private let selection = SettingsSelection()
     private var window: NSWindow?
@@ -24,13 +25,14 @@ final class SettingsWindowController {
     /// `featureSettings` supplies each tab's own settings, as the sections of its page.
     init(
         preferences: NotchPreferences, updater: Updater, notchKey: HotKey, clipboardKey: HotKey,
-        previewAnimation: @escaping () -> Void, featureSettings: @escaping (FeatureID) -> AnyView?
+        previewAnimation: @escaping () -> Void, showPermissions: @escaping () -> Void, featureSettings: @escaping (FeatureID) -> AnyView?
     ) {
         self.preferences = preferences
         self.updater = updater
         self.notchKey = notchKey
         self.clipboardKey = clipboardKey
         self.previewAnimation = previewAnimation
+        self.showPermissions = showPermissions
         self.featureSettings = featureSettings
     }
 
@@ -40,7 +42,8 @@ final class SettingsWindowController {
         if window == nil {
             let root = SettingsView(
                 preferences: preferences, updater: updater, notchKey: notchKey, clipboardKey: clipboardKey,
-                previewAnimation: previewAnimation, featureSettings: featureSettings, selection: selection)
+                previewAnimation: previewAnimation, showPermissions: showPermissions, featureSettings: featureSettings,
+                selection: selection)
             let host = NSHostingController(rootView: root)
             // The page's name goes in the toolbar, over a sidebar that runs to the top of the window.
             host.sceneBridgingOptions = [.title, .toolbars]
@@ -53,8 +56,7 @@ final class SettingsWindowController {
             window.center()
             self.window = window
         }
-        NSApp.activate()
-        window?.makeKeyAndOrderFront(nil)
+        if let window { DockPresence.show(window) }
     }
 }
 
@@ -78,6 +80,7 @@ struct SettingsView: View {
     let notchKey: HotKey
     let clipboardKey: HotKey
     let previewAnimation: () -> Void
+    let showPermissions: () -> Void
     let featureSettings: (FeatureID) -> AnyView?
     @Bindable var selection: SettingsSelection
 
@@ -97,6 +100,15 @@ struct SettingsView: View {
                     }
                 }
             }
+            // Under every page: the way out, also when the menu bar icon is hidden.
+            .safeAreaInset(edge: .bottom) {
+                HStack(spacing: 8) {
+                    Button(action: AppDelegate.relaunch) { Label("Relancer", systemImage: "arrow.clockwise") }
+                    Button { NSApp.terminate(nil) } label: { Label("Quitter", systemImage: "power") }
+                    Spacer(minLength: 0)
+                }
+                .padding(10)
+            }
             .frame(minWidth: 215)  // the column width modifier is ignored in a hosted split view
             .toolbar(removing: .sidebarToggle)
         } detail: {
@@ -111,7 +123,10 @@ struct SettingsView: View {
     @ViewBuilder private var page: some View {
         switch selection.page {
         case .about: AboutSettings(updater: updater)
-        case .general: GeneralPage(preferences: preferences, notchKey: notchKey, clipboardKey: clipboardKey)
+        case .general:
+            GeneralPage(
+                preferences: preferences, notchKey: notchKey, clipboardKey: clipboardKey,
+                showPermissions: showPermissions)
         case .appearance: AppearancePage(preferences: preferences, previewAnimation: previewAnimation)
         case .displays: DisplaysPage(preferences: preferences)
         case .activities: ActivitiesPage(preferences: preferences)
@@ -169,7 +184,7 @@ extension SettingsSelection.Page {
     /// One line under its name at the top of the page.
     fileprivate var summary: String {
         switch self {
-        case .about: "L'app, sa version et où trouver de l'aide."
+        case .about: "L'app et sa version."
         case .general: "Ouverture à la connexion, raccourcis clavier et réinitialisation."
         case .appearance: "L'aspect du panneau ouvert, et sa façon de s'ouvrir et de se fermer."
         case .displays: "Les écrans qui affichent l'encoche, et ce que montrent ceux qui n'en ont pas."
@@ -216,7 +231,7 @@ private struct SettingsIcon: View {
     }
 }
 
-/// ILoveNotch itself, at the top of the sidebar where System Settings puts your account: it opens
+/// The app itself, at the top of the sidebar where System Settings puts your account: it opens
 /// About.
 private struct AppRow: View {
     var body: some View {
@@ -300,6 +315,7 @@ private struct GeneralPage: View {
     @Bindable var preferences: NotchPreferences
     let notchKey: HotKey
     let clipboardKey: HotKey
+    let showPermissions: () -> Void
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     @State private var confirmsReset = false
@@ -316,6 +332,14 @@ private struct GeneralPage: View {
                 Toggle(isOn: $preferences.showsMenuBarIcon) {
                     Text("Afficher l'icône dans la barre des menus")
                     Text("Les réglages restent accessibles depuis la roue crantée de l'île.")
+                }
+            }
+            Section {
+                LabeledContent {
+                    Button("Vérifier\u{2026}", action: showPermissions)
+                } label: {
+                    Text("Autorisations")
+                    Text("Ce que macOS a accordé à l'app, et ce qui manque.")
                 }
             }
             Section("Raccourcis clavier") {
@@ -773,134 +797,73 @@ private struct ShortcutRecorder: View {
     }
 }
 
-/// The app, its version and updates, then asks for a star and for help, in the icon's coral and peach.
+/// The app, its version, what it does and who makes it.
 private struct AboutSettings: View {
     let updater: Updater
 
+    // The colors behind the theme previews.
     static let coral = Color(red: 0.93, green: 0.30, blue: 0.24)
     static let peach = Color(red: 0.95, green: 0.50, blue: 0.22)
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 14) {
+            Spacer(minLength: 0)
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
-                .frame(width: 72, height: 72)
-                .background {
-                    Circle()
-                        .fill(LinearGradient(colors: [Self.coral, Self.peach], startPoint: .top, endPoint: .bottom))
-                        .blur(radius: 26)
-                        .opacity(0.45)
-                }
+                .frame(width: 88, height: 88)
                 .accessibilityHidden(true)
-            VStack(spacing: 4) {
-                (Text("I") + Text("Love").foregroundStyle(Self.coral) + Text("Encoche"))
-                    .font(.system(.title, design: .rounded).bold())
+            VStack(spacing: 6) {
+                Text("Gravisterie Island").themeFont(.display, size: 24, weight: .bold)
                 Text("Version \(Updater.version)")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2)
-                    .background(.quaternary, in: Capsule())
+                    .background(Gravisterie.ink.opacity(0.1), in: Capsule())
             }
+            Text(
+                "La Dynamic Island de l'atelier : musique, agenda, notes, fichiers, imprimante 3D, capteurs et logo qui respire, en haut de l'écran."
+            )
+            .multilineTextAlignment(.center)
+            .opacity(0.75)
+            .frame(maxWidth: 360)
+            .fixedSize(horizontal: false, vertical: true)
             #if !APP_STORE  // the App Store updates its edition
                 if updater.sourceDirectory != nil {
                     Button(
-                        updater.state == .updating ? "Mise à jour…" : "Recompiler Gravisterie Island", action: updater.updateFromSource
+                        updater.state == .updating ? "Mise à jour…" : "Recompiler Gravisterie Island",
+                        action: updater.updateFromSource
                     )
+                    .buttonStyle(PressStyle())
                     .disabled(updater.state == .updating)
                     if updater.state == .failed {
                         Button("Échec de la mise à jour. Voir le journal", action: updater.showLog).buttonStyle(.link)
                     }
-                    Text("Recompile depuis les sources de ce Mac et relance.").font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Button("Voir les versions officielles…", action: updater.checkForUpdates)
                 }
             #endif
-            AboutCard(url: Links.repository, glow: Self.coral) {
-                HStack(spacing: 12) {
-                    Image(systemName: "star.fill").font(.title)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Mettre une étoile sur GitHub").font(.headline)
-                        Text("Cela aide d'autres utilisateurs à la découvrir.").font(.callout).opacity(0.9)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "arrow.up.right").font(.callout.bold())
-                }
-                .foregroundStyle(.white)
-                .padding(14)
-                .background(
-                    LinearGradient(colors: [Self.coral, Self.peach], startPoint: .leading, endPoint: .trailing),
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-            HStack(spacing: 10) {
-                AboutTile(
-                    title: "Contribute", detail: "Good first issues", symbol: "chevron.left.forwardslash.chevron.right",
-                    tint: .blue, url: Links.contributing)
-                AboutTile(
-                    title: "Report a Bug", detail: "Or ask for a feature", symbol: "ladybug.fill", tint: .orange,
-                    url: Links.newIssue)
-                #if !APP_STORE  // the App Store takes no outside payments (3.1.1)
-                    AboutTile(
-                        title: "Sponsor", detail: "Fuel the next one", symbol: "heart.fill", tint: .pink,
-                        url: Links.sponsor)
-                #endif
-            }
             Spacer(minLength: 0)
-            VStack(spacing: 4) {
-                Text("Licence MIT. Tout reste local : ni compte ni télémétrie.").foregroundStyle(.secondary)
-                HStack(spacing: 14) {
-                    Link("Confidentialité", destination: Links.privacy)
-                    Link("Remerciements", destination: Links.acknowledgements)
-                }
+            VStack(spacing: 6) {
+                Text("La Gravisterie Studio by Pierre Jungling").font(.callout.weight(.semibold))
+                    .foregroundStyle(Gravisterie.accent)
+                Text("Tout reste sur ce Mac : ni compte ni télémétrie.").opacity(0.6)
+                // The open source licenses ask that their text travel with the app.
+                Button("Licences des composants libres") { openNotices() }.buttonStyle(.link)
             }
             .font(.caption)
         }
-        .padding()
-        .frame(maxWidth: .infinity)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(Gravisterie.ink)
+        .background(Gravisterie.brown)
+        .environment(\.colorScheme, .dark)
     }
-}
 
-/// One of the About tab's links: a card that lifts its glow under the pointer.
-private struct AboutCard<Content: View>: View {
-    let url: URL
-    let glow: Color
-    @ViewBuilder let content: Content
-    @State private var hovering = false
-
-    var body: some View {
-        Link(destination: url) { content }
-            .buttonStyle(.plain)
-            .compositingGroup()  // one shadow for the card, not one per label
-            .shadow(color: glow.opacity(hovering ? 0.45 : 0.15), radius: hovering ? 10 : 4, y: 2)
-            .onHover { hovering = $0 }
-            .animation(.easeOut(duration: 0.15), value: hovering)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isLink)
-    }
-}
-
-private struct AboutTile: View {
-    let title: String
-    let detail: String
-    let symbol: String
-    let tint: Color
-    let url: URL
-
-    var body: some View {
-        AboutCard(url: url, glow: tint) {
-            VStack(spacing: 6) {
-                Image(systemName: symbol)
-                    .font(.title3)
-                    .foregroundStyle(tint)
-                    .frame(width: 34, height: 34)
-                    .background(tint.opacity(0.15), in: Circle())
-                Text(title).font(.callout.weight(.semibold))
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tint.opacity(0.25)))
-        }
+    private func openNotices() {
+        let files = [("LICENSE", nil), ("THIRD_PARTY_NOTICES", "md")] as [(String, String?)]
+        let text = files.compactMap { Bundle.main.url(forResource: $0.0, withExtension: $0.1) }
+            .compactMap { try? String(contentsOf: $0, encoding: .utf8) }
+            .joined(separator: "\n\n")
+        let file = FileManager.default.temporaryDirectory.appending(path: "Gravisterie Island - Licences.txt")
+        guard (try? text.write(to: file, atomically: true, encoding: .utf8)) != nil else { return }
+        NSWorkspace.shared.open(file)
     }
 }

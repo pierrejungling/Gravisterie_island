@@ -4,8 +4,7 @@ import Observation
 
 /// Keeps OpenNotch current. A build made from a local checkout (`make run` or `make install`)
 /// updates by rebuilding that checkout: `scripts/update.sh` fast-forwards main when that's safe,
-/// builds, reinstalls into /Applications, and relaunches. Every other build updates through Sparkle
-/// from the signed appcast (docs/updates.md), which asks before checking on its own.
+/// builds, reinstalls into /Applications, and relaunches. Other builds have no updater.
 @MainActor
 @Observable
 final class Updater {
@@ -72,10 +71,5 @@ final class Updater {
         }
     }
 
-    /// Opens the official releases page; this build never installs them by itself.
-    func checkForUpdates() { openReleases() }
-
     func showLog() { NSWorkspace.shared.open(Self.log) }
-
-    func openReleases() { NSWorkspace.shared.open(Links.releases) }
 }

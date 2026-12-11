@@ -67,9 +67,14 @@ struct RespireView: View {
                 Toggle("Allumer capot fermé (Mac éveillé)", isOn: $engine.glowWhenClosed)
                 Toggle("Sur batterie : comportement d'origine", isOn: $engine.automaticOnBattery)
 
-                Text(engine.status)
-                    .themeFont(.body, size: 11)
-                    .foregroundStyle(.themeSecondary)
+                HStack(spacing: 8) {
+                    Text(engine.status)
+                        .themeFont(.body, size: 11)
+                        .foregroundStyle(.themeSecondary)
+                    Spacer(minLength: 0)
+                    Button("Relancer", systemImage: "arrow.clockwise", action: engine.relaunch)
+                        .controlSize(.small)
+                }
 
                 backgrounds
             }

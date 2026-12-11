@@ -68,6 +68,8 @@ targets:
       # The licenses of the code this edition ships, which they ask to travel with it.
       - path: THIRD_PARTY_NOTICES.md
         buildPhase: resources
+      - path: LICENSE
+        buildPhase: resources
     dependencies:
       - package: OpenNotchKit
         product: NotchCore

@@ -42,6 +42,30 @@ make install
 
 L'app est compilée et signée localement : macOS peut redemander les accès (Calendrier, Rappels, Accessibilité) après une recompilation. Le module de mise à jour automatique du projet d'origine est retiré.
 
+## Quitter et relancer
+
+- Réglages (roue crantée de l'île) : **Relancer** et **Quitter** en bas de la barre latérale.
+- Icône de la barre des menus, si elle est affichée : **Relancer** et **Quitter**.
+- Onglet Respire : **Relancer** rend le logo à macOS puis le reprend, sans fermer l'app. Capot fermé, le logo n'est piloté que si « Allumer capot fermé » est coché et l'écran éveillé.
+
+## Écran des autorisations
+
+Au lancement, si une autorisation nécessaire à un onglet activé manque, une fenêtre les liste et l'app ne démarre qu'une fois toutes accordées. On la rouvre depuis Réglages › Général › Autorisations.
+
+- Sont vérifiées : Accessibilité, Calendrier, Rappels, Caméra, Micro, Reconnaissance vocale, son du système, dossiers (Téléchargements, Documents, Bureau), pilotage de Musique, Spotify, Safari, Chrome et Notes (si installés).
+- macOS ne permet pas de vérifier d'avance les dossiers ni une app fermée : une fois accordés, ils sont retenus pour la signature en cours.
+- Le réseau local n'a pas de vérification possible : macOS le demande au premier usage.
+- L'état est relu auprès du service de confidentialité de macOS (API privée TCC), en plus des API publiques qui gardent parfois la réponse du lancement. Le son du système n'a que cette voie : si elle disparaît, la ligne ne bloque plus.
+- Accessibilité : après une recompilation sans certificat, l'ancienne entrée reste cochée dans les Réglages Système sans valoir pour la nouvelle version. « Autoriser » la retire (`tccutil reset Accessibility be.gravisterie.island`) et la redemande.
+- La fenêtre reprend le thème Gravisterie nuit. Tant qu'elle est ouverte, comme les Réglages, l'app prend une icône dans le Dock ; elle la rend à la fermeture.
+- Si une autorisation ne peut pas être accordée : `defaults write be.gravisterie.island permissions.skipGate -bool true` saute l'écran.
+
+## Signature : garder les autorisations d'une version à l'autre
+
+Sans certificat, chaque compilation est signée « ad hoc » : macOS la prend pour une nouvelle app et redemande tout. Avec un certificat **Apple Development** (gratuit) dans le trousseau, `make install` l'utilise tout seul et les accès sont conservés.
+
+Pour l'obtenir : Xcode › Settings › Accounts, ajouter son identifiant Apple, puis **Manage Certificates** › **+** › **Apple Development**. Vérifier avec `security find-identity -v -p codesigning`. Le premier `make install` signé redemande les accès une dernière fois.
+
 ## Icône
 
 Composée dans `icon/icon.html`. Pour la régénérer : `python3 icon/make.py` (Google Chrome et la police Timeless installée sur le Mac).

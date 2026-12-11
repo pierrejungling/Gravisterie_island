@@ -5,7 +5,7 @@ import SwiftUI
 /// Moving contour lines, ported from La Gravisterie's `topo-fond.ts`: a 3D noise relief whose third
 /// dimension is time, so the lines ripple in place instead of sliding. It redraws only while
 /// `animated`; otherwise it holds one still frame and costs nothing.
-struct TopoBackground: View {
+public struct TopoBackground: View {
     let color: Color
     let cell: Double
     /// Zoom of the relief: smaller makes wider shapes.
@@ -16,10 +16,17 @@ struct TopoBackground: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    public init(color: Color, cell: Double, opacity: Double = 0.15, animated: Bool = true) {
+        self.color = color
+        self.cell = cell
+        self.opacity = opacity
+        self.animated = animated
+    }
+
     /// The app's speed, in noise units per second.
     private static let speed = 0.0175
 
-    var body: some View {
+    public var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !animated || reduceMotion)) { timeline in
             Canvas { context, size in
                 // Wrapped on the noise's own period (256 units), so it never jumps.
