@@ -806,7 +806,21 @@ private struct AboutSettings: View {
     static let coral = Color(red: 0.93, green: 0.30, blue: 0.24)
     static let peach = Color(red: 0.95, green: 0.50, blue: 0.22)
 
+    /// A scroll view takes whatever height the window has, as the other pages' forms do: a plain
+    /// stack asked for more than that, and pushed the whole window's content past its edges.
     var body: some View {
+        GeometryReader { space in
+            ScrollView {
+                content.frame(minHeight: space.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .foregroundStyle(Gravisterie.ink)
+        .background(Gravisterie.brown)
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var content: some View {
         VStack(spacing: 14) {
             Spacer(minLength: 0)
             Image(nsImage: NSApp.applicationIconImage)
@@ -852,10 +866,7 @@ private struct AboutSettings: View {
             .font(.caption)
         }
         .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .foregroundStyle(Gravisterie.ink)
-        .background(Gravisterie.brown)
-        .environment(\.colorScheme, .dark)
+        .frame(maxWidth: .infinity)
     }
 
     private func openNotices() {
