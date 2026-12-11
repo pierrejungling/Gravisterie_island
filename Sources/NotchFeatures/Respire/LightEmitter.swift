@@ -29,12 +29,14 @@ final class LightEmitter {
 
     private static let copySel = NSSelectorFromString("copyPropertyForKey:")
     private static let setSel = NSSelectorFromString("setProperty:forKey:")
+    private static let displaySel = NSSelectorFromString("setProperty:withKey:andDisplay:")
     private static let keyboardSel = NSSelectorFromString("setProperty:withKey:keyboardID:")
     private static let keyboardIDsSel = NSSelectorFromString("copyKeyboardBacklightIDs")
 
     private let client: NSObject
     private let copyFn: CopyFn
     private let setFn: SetFn
+    private let setDisplayFn: SetWithIDFn?
     private let setKeyboardFn: SetWithIDFn?
     private let keyboardIDs: [UInt64]
 
@@ -53,6 +55,8 @@ final class LightEmitter {
         client = c
         copyFn = unsafeBitCast(c.method(for: Self.copySel), to: CopyFn.self)
         setFn = unsafeBitCast(c.method(for: Self.setSel), to: SetFn.self)
+        setDisplayFn = type.instancesRespond(to: Self.displaySel)
+            ? unsafeBitCast(c.method(for: Self.displaySel), to: SetWithIDFn.self) : nil
         setKeyboardFn = type.instancesRespond(to: Self.keyboardSel)
             ? unsafeBitCast(c.method(for: Self.keyboardSel), to: SetWithIDFn.self) : nil
 
@@ -77,6 +81,11 @@ final class LightEmitter {
     @discardableResult
     func set(_ key: String, _ value: Double) -> Bool {
         setFn(client, Self.setSel, NSNumber(value: value), key as NSString)
+    }
+
+    private func setForDisplays(_ key: String, _ value: Double, ids: [CGDirectDisplayID]) {
+        guard let f = setDisplayFn else { return }
+        for id in ids { _ = f(client, Self.displaySel, NSNumber(value: value), key as NSString, UInt64(id)) }
     }
 
     private func setForKeyboards(_ key: String, _ value: Double) {
@@ -132,15 +141,14 @@ final class LightEmitter {
 
     // MARK: Capot fermé
 
-    /// Fait croire au module du logo que le capot est ouvert, tout en gardant le clavier en mode
-    /// « capot fermé ». Sans écran externe uniquement : sur macOS 27, l'état vaut pour tous les écrans.
-    func overrideLid() {
-        setForKeyboards(Key.clamshell, 1)
+    /// Fait croire au module du logo que le capot est ouvert, tout en gardant
+    /// le clavier et les écrans externes en mode "capot fermé"
+    /// (sinon True Tone peut teinter les écrans externes).
+    func overrideLid(externalDisplays: [CGDirectDisplayID]) {
         set(Key.clamshell, 0)
+        setForKeyboards(Key.clamshell, 1)
+        setForDisplays(Key.clamshell, 1, ids: externalDisplays)
     }
-
-    /// Vrai tant que macOS croit le capot ouvert.
-    var isLidOverridden: Bool { (value(Key.clamshell) as? NSNumber)?.intValue == 0 }
 
     func endLidOverride() {
         set(Key.clamshell, 1)

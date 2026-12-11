@@ -133,16 +133,6 @@ final class RespireEngine {
         status = "Désactivé"
     }
 
-    /// Rend le capot à macOS s'il est resté « ouvert » alors qu'il est fermé, après un arrêt brutal
-    /// ou avec un écran externe : sinon l'écran reste teinté.
-    static func releaseStaleLid() {
-        guard SystemMonitor.isLidClosed(), !SystemMonitor.externalDisplays().isEmpty,
-            NSRunningApplication.runningApplications(withBundleIdentifier: standaloneApp).isEmpty,
-            let emitter = LightEmitter(), emitter.isLidOverridden
-        else { return }
-        emitter.endLidOverride()
-    }
-
     /// Repart de zéro : rend le logo à macOS, puis le reprend.
     func relaunch() {
         shutdown()
@@ -173,15 +163,12 @@ final class RespireEngine {
 
         if lidClosed {
             // Capot fermé : allumé seulement si le Mac (et son écran) est éveillé.
-            // Avec un écran externe, faire croire le capot ouvert teinte tout l'écran en jaune-rouge
-            // (True Tone lit le capteur enfermé sous le capot) : le logo reste alors éteint.
             let want = glowWhenClosed && awake && !hot && !handBack && mode != .off
-                && SystemMonitor.externalDisplays().isEmpty
             if want && !lidOverridden {
-                e.overrideLid()
+                e.overrideLid(externalDisplays: SystemMonitor.externalDisplays())
                 lidOverridden = true
                 restartEffect()
-            } else if !want && (lidOverridden || e.isLidOverridden) {
+            } else if !want && lidOverridden {
                 stopEffects()
                 e.endLidOverride()
                 lidOverridden = false
@@ -225,9 +212,7 @@ final class RespireEngine {
     /// Une demi-respiration : on lit le niveau une fois, on lance le fondu,
     /// et on programme l'inversion au moment où le niveau atteindra sa cible.
     private func breatheStep(_ e: LightEmitter) {
-        // Capot fermé, le niveau relu reste à 0 : on se fie alors à la cible du fondu précédent.
-        let expected = firstStep ? minLevel : (rising ? maxLevel : minLevel)
-        let f = lidOverridden ? expected : (e.factor ?? expected)
+        let f = e.factor ?? (rising ? minLevel : maxLevel)
         let up = firstStep ? (f < maxLevel - 0.02) : !rising
         firstStep = false
         rising = up
@@ -310,13 +295,7 @@ final class RespireEngine {
         if handBack && mode != .off { return "Sur batterie : comportement macOS" }
         var parts: [String] = []
         if mode == .breathe { parts.append(String(format: "Respiration %.1f s", period)) }
-        if lidClosed {
-            parts.append(
-                lidOverridden
-                    ? "capot fermé : logo actif"
-                    : SystemMonitor.externalDisplays().isEmpty
-                        ? "capot fermé : logo éteint" : "capot fermé avec écran externe : logo éteint")
-        }
+        if lidClosed { parts.append(lidOverridden ? "capot fermé : logo actif" : "capot fermé : logo éteint") }
         if hot { parts.append("Mac chaud : effets coupés") }
         return parts.isEmpty ? "Prêt" : parts.joined(separator: " · ")
     }

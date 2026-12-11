@@ -23,9 +23,6 @@ public final class RespireFeature: NotchFeature {
 
     public init() {}
 
-    /// Au lancement, avant même que le module démarre.
-    public static func releaseStaleLid() { RespireEngine.releaseStaleLid() }
-
     public var view: some View { RespireView(engine: engine, look: look) }
 }
 

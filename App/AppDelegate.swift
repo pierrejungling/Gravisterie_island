@@ -204,12 +204,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// gets past it if a permission can't be granted.
     func applicationDidFinishLaunching(_ notification: Notification) {
         Themes.registerFonts()  // before the notch first draws in a theme's font
-        RespireFeature.releaseStaleLid()
         // `make install` and others stop the app with a signal: quit properly, so the logo and every
         // app's volume go back to macOS.
         signal(SIGTERM, SIG_IGN)
         terminationSignal.setEventHandler { NSApp.terminate(nil) }
         terminationSignal.resume()
+        // The logo needs no permission: it breathes while the others are still being granted.
+        respire.isEnabled = preferences.isEnabled(.respire)
         if UserDefaults.standard.bool(forKey: "permissions.skipGate") { return start() }
         Task {
             await permissions.model.refresh()

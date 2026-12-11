@@ -46,7 +46,7 @@ L'app est compilée et signée localement : macOS peut redemander les accès (Ca
 
 - Réglages (roue crantée de l'île) : **Relancer** et **Quitter** en bas de la barre latérale.
 - Icône de la barre des menus, si elle est affichée : **Relancer** et **Quitter**.
-- Onglet Respire : **Relancer** rend le logo à macOS puis le reprend, sans fermer l'app. Capot fermé, le logo n'est piloté que si « Allumer capot fermé » est coché, l'écran éveillé **et aucun écran externe branché** : avec un écran externe, macOS teinterait tout l'écran en jaune-rouge (True Tone lit le capteur enfermé).
+- Onglet Respire : **Relancer** rend le logo à macOS puis le reprend, sans fermer l'app. Capot fermé, le logo n'est piloté que si « Allumer capot fermé » est coché et l'écran éveillé ; les écrans externes sont alors remis en « capot fermé » pour que True Tone ne les teinte pas (l'ordre de ces écritures dans `LightEmitter.overrideLid` ne doit pas changer). Le module démarre même tant que l'écran des autorisations est affiché.
 
 ## Écran des autorisations
 

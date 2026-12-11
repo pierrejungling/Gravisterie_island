@@ -86,22 +86,23 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $selection.page) {
-                AppRow().tag(SettingsSelection.Page.about)
-                Section {
-                    ForEach([SettingsSelection.Page.general, .appearance, .displays, .activities], id: \.self) {
-                        SidebarRow(page: $0).tag($0)
+            VStack(spacing: 0) {
+                List(selection: $selection.page) {
+                    AppRow().tag(SettingsSelection.Page.about)
+                    Section {
+                        ForEach([SettingsSelection.Page.general, .appearance, .displays, .activities], id: \.self) {
+                            SidebarRow(page: $0).tag($0)
+                        }
+                    }
+                    Section("Onglets") {
+                        ForEach(preferences.tabOrder, id: \.self) { feature in
+                            SidebarRow(page: .feature(feature), off: !preferences.isEnabled(feature))
+                                .tag(SettingsSelection.Page.feature(feature))
+                        }
                     }
                 }
-                Section("Onglets") {
-                    ForEach(preferences.tabOrder, id: \.self) { feature in
-                        SidebarRow(page: .feature(feature), off: !preferences.isEnabled(feature))
-                            .tag(SettingsSelection.Page.feature(feature))
-                    }
-                }
-            }
-            // Under every page: the way out, also when the menu bar icon is hidden.
-            .safeAreaInset(edge: .bottom) {
+                // Under the list, never over it: the way out, also when the menu bar icon is hidden.
+                Divider()
                 HStack(spacing: 8) {
                     Button(action: AppDelegate.relaunch) { Label("Relancer", systemImage: "arrow.clockwise") }
                     Button { NSApp.terminate(nil) } label: { Label("Quitter", systemImage: "power") }
