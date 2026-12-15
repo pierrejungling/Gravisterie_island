@@ -22,6 +22,10 @@ public final class PanelCoordinator {
     /// Called with every short activity, for the system's island.
     public var onFlash: ((Activity) -> Void)?
 
+    private var clickMonitor: Any?
+    /// The module whose short activity the system's island last showed, and when.
+    private var lastFlash: (feature: FeatureID, at: Date)?
+
     private let preferences: NotchPreferences
     private let content: NotchContent
     private var controllers: [NotchController] = []
@@ -41,7 +45,27 @@ public final class PanelCoordinator {
     /// Every notch's current presentation.
     public var presentations: [NotchPresentationState] { controllers.map(\.engine.state.presentation) }
 
+    /// A click on the system's island, which is another process's window: its module's tab opens
+    /// (the short activity just shown, or the ongoing one on top), or the notch itself when it's
+    /// empty. The system still unfolds its island, which can't be stopped from here.
+    private func openFromSystemIsland() {
+        guard usesSystemIsland, let host = controllers.first(where: \.hostsSystemIsland) else { return }
+        let pointer = NSEvent.mouseLocation
+        let frame = host.screenFrame
+        guard pointer.y >= frame.maxY - 44, abs(pointer.x - frame.midX) <= 250 else { return }
+        if let lastFlash, Date.now.timeIntervalSince(lastFlash.at) < 8, preferences.isEnabled(lastFlash.feature) {
+            open(lastFlash.feature)
+        } else if let feature = ongoing.last(where: { preferences.isEnabled($0.feature) })?.feature {
+            open(feature)
+        } else {
+            host.engine.send(.clicked)
+        }
+    }
+
     public func start() {
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
+            MainActor.assumeIsolated { self?.openFromSystemIsland() }
+        }
         showingAllDisplays = preferences.showOnAllDisplays
         rebuild()
         watchSystem()
@@ -61,7 +85,10 @@ public final class PanelCoordinator {
 
     /// Sends one event, such as a live activity, to every notch.
     public func broadcast(_ event: NotchEvent) {
-        if case .activity(let activity) = event { onFlash?(activity) }
+        if case .activity(let activity) = event {
+            if let feature = activity.feature { lastFlash = (feature, .now) }
+            onFlash?(activity)
+        }
         for controller in controllers {
             // The system's island shows the activities on its own display.
             guard usesSystemIsland, controller.hostsSystemIsland else {
