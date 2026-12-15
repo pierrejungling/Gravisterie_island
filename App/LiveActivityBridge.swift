@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 @preconcurrency import ActivityKit
+import AppKit
 import Foundation
 import NotchCore
 
@@ -18,7 +19,10 @@ final class LiveActivityBridge {
     var onRefused: (() -> Void)?
 
     private var running: [FeatureID: Any] = [:]
+    /// The modules whose activity is being requested, with the newest state wanted meanwhile.
+    private var starting: Set<FeatureID> = []
     private var flashes: [FeatureID: Any] = [:]
+    private var flashStarting: Set<FeatureID> = []
     private var flashEnds: [FeatureID: Task<Void, Never>] = [:]
     /// The newest state not yet sent, and when the last one went: the system limits how often one
     /// activity may change, and a download ticks twice a second.
@@ -59,6 +63,7 @@ final class LiveActivityBridge {
         lastSent[feature] = .now
         let live = running[feature] as? ActivityKit.Activity<IslandActivityAttributes>
         guard let activity else {
+            if starting.contains(feature) { waiting[feature] = .some(nil) }
             guard let live else { return }
             running[feature] = nil
             Task { await live.end(nil, dismissalPolicy: .immediate) }
@@ -68,8 +73,17 @@ final class LiveActivityBridge {
         if let live {
             guard live.content.state != state else { return }
             Task { await live.update(ActivityContent(state: state, staleDate: nil)) }
+        } else if starting.contains(feature) {
+            waiting[feature] = .some(activity)
         } else {
-            running[feature] = start(feature, state)
+            starting.insert(feature)
+            Task { [weak self] in
+                let live = await self?.start(feature, state)
+                guard let self else { return }
+                starting.remove(feature)
+                running[feature] = live
+                if let latest = waiting.removeValue(forKey: feature) { send(latest, for: feature) }
+            }
         }
     }
 
@@ -83,8 +97,13 @@ final class LiveActivityBridge {
         let seconds = min(max(Double(activity.duration.components.seconds), 2), 8)
         if let live = flashes[feature] as? ActivityKit.Activity<IslandActivityAttributes> {
             if live.content.state != state { Task { await live.update(ActivityContent(state: state, staleDate: nil)) } }
-        } else {
-            flashes[feature] = start(feature, state)
+        } else if !flashStarting.contains(feature) {
+            flashStarting.insert(feature)
+            Task { [weak self] in
+                let live = await self?.start(feature, state)
+                self?.flashStarting.remove(feature)
+                self?.flashes[feature] = live
+            }
         }
         flashEnds[feature]?.cancel()
         flashEnds[feature] = Task { [weak self] in
@@ -106,18 +125,40 @@ final class LiveActivityBridge {
             caption: activity.caption, countdown: activity.countdown, since: activity.since)
     }
 
+    /// Starts the activity. The system only takes a new one from the app in front, which an app with
+    /// no Dock icon seldom is: when it says so, Island steps forward for the moment the request takes
+    /// and hands the keyboard back.
     @available(macOS 27.3, *)
-    private func start(_ feature: FeatureID, _ state: IslandActivityAttributes.ContentState) -> Any? {
+    private func start(_ feature: FeatureID, _ state: IslandActivityAttributes.ContentState) async -> Any? {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             refused("Live Activities are off for this app")
             return nil
         }
+        let attributes = IslandActivityAttributes(feature: feature.rawValue)
+        let content = ActivityContent(state: state, staleDate: nil)
+        func request() throws -> ActivityKit.Activity<IslandActivityAttributes> {
+            try ActivityKit.Activity.request(attributes: attributes, content: content, pushType: nil)
+        }
         do {
-            let live = try ActivityKit.Activity.request(
-                attributes: IslandActivityAttributes(feature: feature.rawValue),
-                content: ActivityContent(state: state, staleDate: nil), pushType: nil)
+            let live = try request()
             Log.features.info("Live Activity started for \(feature.rawValue, privacy: .public)")
             return live
+        } catch ActivityAuthorizationError.visibility {
+            let previous = NSWorkspace.shared.frontmostApplication
+            let borrowed = previous?.processIdentifier != ProcessInfo.processInfo.processIdentifier
+            if borrowed {
+                NSApp.activate()
+                for _ in 0..<10 where !NSApp.isActive { try? await Task.sleep(for: .milliseconds(30)) }
+            }
+            defer { if borrowed { previous?.activate() } }
+            do {
+                let live = try request()
+                Log.features.info("Live Activity started for \(feature.rawValue, privacy: .public), in front")
+                return live
+            } catch {
+                refused("Live Activity refused in front: \(error.localizedDescription)")
+                return nil
+            }
         } catch {
             refused("Live Activity refused: \(error.localizedDescription)")
             return nil
