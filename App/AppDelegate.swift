@@ -273,9 +273,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         printer.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         printer.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .printer) }
         downloads.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
-        downloads.onOngoing = { [weak coordinator, weak timer, liveActivities] in
+        downloads.onOngoing = { [weak coordinator, weak timer] in
             coordinator?.setOngoing($0, for: .downloads)
-            liveActivities.set($0, for: .downloads)
             timer?.report(.downloads, busy: $0 != nil)
         }
         shelf.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
@@ -333,6 +332,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .mute: volume.toggleMute()
             }
         }
+        // On a MacBook's built-in screen with a camera island, the system's island shows the activities.
+        coordinator.onOngoingChange = { [liveActivities] in liveActivities.set($0, for: $1) }
+        coordinator.onFlash = { [liveActivities] in liveActivities.flash($0) }
+        liveActivities.onRefused = { [weak coordinator] in coordinator?.usesSystemIsland = false }
+        coordinator.usesSystemIsland = LiveActivityBridge.isSupported
         coordinator.start()
         #if !APP_STORE
             PreferredMicrophone.shared.start()  // whether or not the Sound tab is on

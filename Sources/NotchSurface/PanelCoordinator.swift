@@ -9,6 +9,19 @@ public final class PanelCoordinator {
     /// Called whenever any notch's presentation, or the set of notches, changes.
     public var onPresentationsChange: (([NotchPresentationState]) -> Void)?
 
+    /// Whether the system's Dynamic Island shows the activities, which it does on a built-in display with
+    /// a camera island: that display's notch then keeps only its tabs, and the others still draw theirs.
+    public var usesSystemIsland = false {
+        didSet {
+            guard usesSystemIsland != oldValue else { return }
+            broadcast(.setOngoings(shownOngoings))
+        }
+    }
+    /// Called with every ongoing activity that starts, changes, or ends (nil), for the system's island.
+    public var onOngoingChange: ((Activity?, FeatureID) -> Void)?
+    /// Called with every short activity, for the system's island.
+    public var onFlash: ((Activity) -> Void)?
+
     private let preferences: NotchPreferences
     private let content: NotchContent
     private var controllers: [NotchController] = []
@@ -41,13 +54,26 @@ public final class PanelCoordinator {
             }
             broadcast(.setTabs(tabs))
             broadcast(.setOngoings(shownOngoings))
+            for (feature, activity) in ongoing { onOngoingChange?(preferences.isEnabled(feature) ? activity : nil, feature) }
             onPresentationsChange?(presentations)
         }
     }
 
     /// Sends one event, such as a live activity, to every notch.
     public func broadcast(_ event: NotchEvent) {
-        for controller in controllers { controller.engine.send(event) }
+        if case .activity(let activity) = event { onFlash?(activity) }
+        for controller in controllers {
+            // The system's island shows the activities on its own display.
+            guard usesSystemIsland, controller.hostsSystemIsland else {
+                controller.engine.send(event)
+                continue
+            }
+            switch event {
+            case .activity: break
+            case .setOngoings: controller.engine.send(.setOngoings([]))
+            default: controller.engine.send(event)
+            }
+        }
     }
 
     /// Opens `tab` on every notch, as if the user had chosen it.
@@ -119,6 +145,7 @@ public final class PanelCoordinator {
     /// update keeps its place, so a speed ticking every second can't cover a meeting's countdown, and
     /// the least urgent, the network's speed and what's playing, start out underneath the rest.
     public func setOngoing(_ activity: Activity?, for feature: FeatureID) {
+        onOngoingChange?(preferences.isEnabled(feature) ? activity : nil, feature)
         if let activity, let index = ongoing.firstIndex(where: { $0.feature == feature }) {
             ongoing[index].activity = activity
         } else {
@@ -170,7 +197,7 @@ public final class PanelCoordinator {
             }
             controller.hidesFromCapture = hidesFromCapture
             controller.engine.send(.setTabs(preferences.tabs))
-            controller.engine.send(.setOngoings(shownOngoings))
+            controller.engine.send(.setOngoings(usesSystemIsland && controller.hostsSystemIsland ? [] : shownOngoings))
             for reason in suspensions { controller.engine.send(.suspend(reason)) }
             controller.engine.send(.show)
             return controller

@@ -17,13 +17,22 @@ public struct IslandActivityAttributes: ActivityAttributes {
         public var detail: String?
         /// The name of what is going on, such as the file.
         public var caption: String?
+        /// Shown instead of the title: the time left until this moment, ticking down.
+        public var countdown: Date?
+        /// Shown instead of the title: the time since this moment, ticking up.
+        public var since: Date?
 
-        public init(symbol: String, title: String, level: Double?, detail: String?, caption: String?) {
+        public init(
+            symbol: String, title: String, level: Double?, detail: String?, caption: String?,
+            countdown: Date? = nil, since: Date? = nil
+        ) {
             self.symbol = symbol
             self.title = title
             self.level = level
             self.detail = detail
             self.caption = caption
+            self.countdown = countdown
+            self.since = since
         }
     }
 

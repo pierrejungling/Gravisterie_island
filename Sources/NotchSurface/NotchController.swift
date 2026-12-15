@@ -58,6 +58,10 @@ final class NotchController {
         Log.surface.info("Notch on display \(self.displayID, privacy: .public), notch: \(self.metrics.notch != nil)")
     }
 
+    /// Whether this is the built-in display of a MacBook with a camera island, where the system
+    /// draws live activities itself.
+    var hostsSystemIsland: Bool { metrics.floating && CGDisplayIsBuiltin(displayID) != 0 }
+
     /// Whether screen sharing, recordings, and screenshots leave the notch out.
     var hidesFromCapture: Bool {
         get { panel.sharingType == .none }
