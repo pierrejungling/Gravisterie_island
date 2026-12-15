@@ -25,6 +25,11 @@ private func islandTint(_ feature: String) -> Color {
     }
 }
 
+/// The link that opens Gravisterie Island on the module that raised an activity.
+private func openURL(_ feature: String) -> URL {
+    URL(string: "ilovenotch://open?feature=\(feature)") ?? URL(fileURLWithPath: "/")
+}
+
 /// The ring and its symbol, as the island draws them.
 private struct Ring: View {
     let state: IslandActivityAttributes.ContentState
@@ -73,15 +78,26 @@ struct IslandLiveActivity: Widget {
                     Reading(state: context.state).font(.system(size: 17, weight: .semibold)).monospacedDigit()
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        if let caption = context.state.caption {
-                            Text(caption).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                    // The system opens an activity in a larger form when it's touched; this row is
+                    // what opens Gravisterie Island on its module.
+                    Link(destination: openURL(context.attributes.feature)) {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                if let caption = context.state.caption {
+                                    Text(caption).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                                }
+                                if let detail = context.state.detail {
+                                    Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
+                                }
+                            }
+                            Spacer(minLength: 0)
+                            Label("Ouvrir", systemImage: "arrow.up.forward.app")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(islandTint(context.attributes.feature))
                         }
-                        if let detail = context.state.detail {
-                            Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
-                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } compactLeading: {
                 Ring(state: context.state, feature: context.attributes.feature)
@@ -91,7 +107,7 @@ struct IslandLiveActivity: Widget {
                 Ring(state: context.state, feature: context.attributes.feature)
             }
             .keylineTint(islandTint(context.attributes.feature))
-            .widgetURL(URL(string: "ilovenotch://open?feature=\(context.attributes.feature)"))
+            .widgetURL(openURL(context.attributes.feature))
         }
     }
 }
