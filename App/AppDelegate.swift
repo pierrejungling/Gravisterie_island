@@ -44,6 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let printer = PrinterFeature()
     private let sensors = SensorsFeature()
     private let downloads = DownloadsFeature()
+    /// The system's Dynamic Island, where the built-in screen of a recent MacBook Pro has one.
+    private let liveActivities = LiveActivityBridge()
     private let home = HomeFeature()
     private lazy var features = FeatureHost(featureList)
     // System live activities, which belong to no tab.
@@ -271,8 +273,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         printer.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
         printer.onOngoing = { [weak coordinator] in coordinator?.setOngoing($0, for: .printer) }
         downloads.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
-        downloads.onOngoing = { [weak coordinator, weak timer] in
+        downloads.onOngoing = { [weak coordinator, weak timer, liveActivities] in
             coordinator?.setOngoing($0, for: .downloads)
+            liveActivities.set($0, for: .downloads)
             timer?.report(.downloads, busy: $0 != nil)
         }
         shelf.onActivity = { [weak coordinator] in coordinator?.broadcast(.activity($0)) }
@@ -366,6 +369,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Show in Notch links from scripts and other apps: ilovenotch://show?title=….
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
+            // The system island's tap: open the module that raised the activity.
+            if url.host == "open", let raw = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "feature" })?.value, let tab = FeatureID(rawValue: raw) {
+                coordinator?.open(tab)
+                continue
+            }
             guard let message = ShowInNotch.activity(from: url) else {
                 Log.features.info("Ignored a link: \(url.absoluteString, privacy: .private)")
                 continue
