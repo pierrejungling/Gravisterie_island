@@ -9,23 +9,6 @@ public final class PanelCoordinator {
     /// Called whenever any notch's presentation, or the set of notches, changes.
     public var onPresentationsChange: (([NotchPresentationState]) -> Void)?
 
-    /// Whether the system's Dynamic Island shows the activities, which it does on a built-in display with
-    /// a camera island: that display's notch then keeps only its tabs, and the others still draw theirs.
-    public var usesSystemIsland = false {
-        didSet {
-            guard usesSystemIsland != oldValue else { return }
-            broadcast(.setOngoings(shownOngoings))
-        }
-    }
-    /// Called with every ongoing activity that starts, changes, or ends (nil), for the system's island.
-    public var onOngoingChange: ((Activity?, FeatureID) -> Void)?
-    /// Called with every short activity, for the system's island.
-    public var onFlash: ((Activity) -> Void)?
-
-    private var clickMonitor: Any?
-    /// The module whose short activity the system's island last showed, and when.
-    private var lastFlash: (feature: FeatureID, at: Date)?
-
     private let preferences: NotchPreferences
     private let content: NotchContent
     private var controllers: [NotchController] = []
@@ -45,27 +28,7 @@ public final class PanelCoordinator {
     /// Every notch's current presentation.
     public var presentations: [NotchPresentationState] { controllers.map(\.engine.state.presentation) }
 
-    /// A click on the system's island, which is another process's window: its module's tab opens
-    /// (the short activity just shown, or the ongoing one on top), or the notch itself when it's
-    /// empty. The system still unfolds its island, which can't be stopped from here.
-    private func openFromSystemIsland() {
-        guard usesSystemIsland, let host = controllers.first(where: \.hostsSystemIsland) else { return }
-        let pointer = NSEvent.mouseLocation
-        let frame = host.screenFrame
-        guard pointer.y >= frame.maxY - 44, abs(pointer.x - frame.midX) <= 250 else { return }
-        if let lastFlash, Date.now.timeIntervalSince(lastFlash.at) < 8, preferences.isEnabled(lastFlash.feature) {
-            open(lastFlash.feature)
-        } else if let feature = ongoing.last(where: { preferences.isEnabled($0.feature) })?.feature {
-            open(feature)
-        } else {
-            host.engine.send(.clicked)
-        }
-    }
-
     public func start() {
-        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
-            MainActor.assumeIsolated { self?.openFromSystemIsland() }
-        }
         showingAllDisplays = preferences.showOnAllDisplays
         rebuild()
         watchSystem()
@@ -78,29 +41,13 @@ public final class PanelCoordinator {
             }
             broadcast(.setTabs(tabs))
             broadcast(.setOngoings(shownOngoings))
-            for (feature, activity) in ongoing { onOngoingChange?(preferences.isEnabled(feature) ? activity : nil, feature) }
             onPresentationsChange?(presentations)
         }
     }
 
     /// Sends one event, such as a live activity, to every notch.
     public func broadcast(_ event: NotchEvent) {
-        if case .activity(let activity) = event {
-            if let feature = activity.feature { lastFlash = (feature, .now) }
-            onFlash?(activity)
-        }
-        for controller in controllers {
-            // The system's island shows the activities on its own display.
-            guard usesSystemIsland, controller.hostsSystemIsland else {
-                controller.engine.send(event)
-                continue
-            }
-            switch event {
-            case .activity: break
-            case .setOngoings: controller.engine.send(.setOngoings([]))
-            default: controller.engine.send(event)
-            }
-        }
+        for controller in controllers { controller.engine.send(event) }
     }
 
     /// Opens `tab` on every notch, as if the user had chosen it.
@@ -172,7 +119,6 @@ public final class PanelCoordinator {
     /// update keeps its place, so a speed ticking every second can't cover a meeting's countdown, and
     /// the least urgent, the network's speed and what's playing, start out underneath the rest.
     public func setOngoing(_ activity: Activity?, for feature: FeatureID) {
-        onOngoingChange?(preferences.isEnabled(feature) ? activity : nil, feature)
         if let activity, let index = ongoing.firstIndex(where: { $0.feature == feature }) {
             ongoing[index].activity = activity
         } else {
@@ -224,7 +170,7 @@ public final class PanelCoordinator {
             }
             controller.hidesFromCapture = hidesFromCapture
             controller.engine.send(.setTabs(preferences.tabs))
-            controller.engine.send(.setOngoings(usesSystemIsland && controller.hostsSystemIsland ? [] : shownOngoings))
+            controller.engine.send(.setOngoings(shownOngoings))
             for reason in suspensions { controller.engine.send(.suspend(reason)) }
             controller.engine.send(.show)
             return controller

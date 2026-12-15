@@ -29,7 +29,6 @@ settingGroups:
     SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_LSUIElement: YES # accessory app: no Dock icon, no menu bar
-    INFOPLIST_KEY_NSSupportsLiveActivities: YES # the system's Dynamic Island, macOS 27.3+
     # The App Store listing's primary category; Utilities is the secondary (docs/app-store/metadata.md).
     INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
     INFOPLIST_KEY_NSHumanReadableCopyright: Copyright © 2026 Niyam Vora. MIT License.
@@ -61,8 +60,6 @@ targets:
       # The copy sound (THIRD_PARTY_NOTICES.md).
       - path: App/Sounds/Knock.caf
         buildPhase: resources
-      # The shape of what the island hands to the system's Dynamic Island; the extension compiles it too.
-      - path: Helpers/LiveActivity/IslandActivityAttributes.swift
       # Now-playing helper script, run by /usr/bin/perl (see THIRD_PARTY_NOTICES.md).
       - path: ThirdParty/mediaremote-adapter/bin/mediaremote-adapter.pl
         buildPhase: resources
@@ -96,9 +93,6 @@ targets:
       - target: NowPlayingSessions
         embed: true
         link: false
-      # Draws the activities in the system's Dynamic Island (macOS 27.3+ with a MacBook Pro that has one).
-      - target: LiveActivities
-        embed: true
       # The fan helper, copied to a folder only the system can write when the user turns fan control on.
       - target: FanHelper
         embed: true
@@ -139,35 +133,6 @@ targets:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) APP_STORE
         INFOPLIST_FILE: App/AppStore/Info.plist
         CODE_SIGN_ENTITLEMENTS: App/AppStore/OpenNotch.entitlements
-
-  # The widget extension the system loads to draw Live Activities in the Dynamic Island and the menu
-  # bar. The app starts them (App/LiveActivityBridge.swift); this only draws them.
-  LiveActivities:
-    type: app-extension
-    platform: macOS
-    deploymentTarget: "27.3"
-    sources:
-      - path: Helpers/LiveActivity
-        excludes: ["Info.plist", "*.entitlements"]
-    dependencies:
-      - sdk: WidgetKit.framework
-      - sdk: SwiftUI.framework
-    settings:
-      base:
-        PRODUCT_NAME: LiveActivities
-        PRODUCT_BUNDLE_IDENTIFIER: be.gravisterie.island.activities
-        MARKETING_VERSION: 2.0.0
-        CURRENT_PROJECT_VERSION: 2
-        SWIFT_VERSION: "6.0"
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_FILE: Helpers/LiveActivity/Info.plist
-        INFOPLIST_KEY_CFBundleDisplayName: Gravisterie Island
-        CODE_SIGN_ENTITLEMENTS: Helpers/LiveActivity/LiveActivities.entitlements
-        ENABLE_HARDENED_RUNTIME: YES
-        CODE_SIGN_STYLE: Manual
-        CODE_SIGN_IDENTITY: "-"
-        DEVELOPMENT_TEAM: ""
-        SKIP_INSTALL: YES
 
   # Runs with administrator rights, only once installed from the Sensors tab, to set fan speeds. The
   # two shared files are the same ones the app compiles, so both sides speak the same protocol.
